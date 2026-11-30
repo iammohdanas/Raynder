@@ -29,8 +29,6 @@
                 Automated crawlers sync every 4h. Evaluated via AI Fit, Capacity Risk & Recommendation pipelines.
             </p>
         </div>
-
-        
     </div>
 
     <!-- Telemetry Cards -->
@@ -83,6 +81,20 @@
             </div>
         </div>
     </div>
+    <!-- My Tenders Filters -->
+    <div class="d-flex justify-content-end align-items-center mb-3">
+        <div style="min-width: 200px;">
+            <label for="myTenderDecisionFilter" class="form-label small fw-semibold mb-1">
+                Management Decision
+            </label>
+
+            <select id="myTenderDecisionFilter" class="form-select">
+                <option value="">GO / Active Tenders</option>
+                <option value="HOLD">On Hold</option>
+            </select>
+        </div>
+    </div>
+
     {% include "partial_pages/_tender_table.html" with table_api_url="/api/my-tenders/" table_type="my_tenders" %}
 
 </div>

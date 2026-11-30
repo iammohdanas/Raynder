@@ -27,7 +27,7 @@ SECRET_KEY = 'django-insecure--0ikpzsp*6rrmbhbnpq&ltl-)pu&3mei!*v^7#2xhv%6m7tjho
 DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
-CSRF_TRUSTED_ORIGINS = ["http://localhost:8000",]
+CSRF_TRUSTED_ORIGINS = ["http://localhost:8000","https://nearest-african-occupations-angel.trycloudflare.com"]
 
 
 # Application definition

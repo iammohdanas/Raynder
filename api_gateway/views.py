@@ -58,7 +58,7 @@ from api_gateway.services.execution_workflow.execution_service import ( set_task
 from django.contrib.auth import get_user_model
 from authenticator.permissions import (get_employee_profile, is_system_admin,is_approved_employee, get_approved_employee_profiles, can_assign_to_employee,)
 from authenticator.permissions import ( get_reporting_tree_profiles, is_system_admin, is_approved_employee, can_assign_to_employee,)
-
+from django.db.models import OuterRef, Subquery
 
 @api_view(["POST"])
 def sync_tenders(request):
@@ -1060,6 +1060,102 @@ def get_my_tenders(request):
         start = max(0, int(request.GET.get("start", 0)))
         length = max(1, min(int(request.GET.get("length", 10)), 100))
         search_value = request.GET.get("search[value]", "").strip()
+
+        decision_filter = request.GET.get("decision", "").upper()
+
+        # Show tenders whose latest management decision is HOLD
+        if decision_filter == "HOLD":
+
+            latest_decision = TenderDecision.objects.filter(
+                tender_id=OuterRef("tender_id")
+            ).order_by("-pk").values("pk")[:1]
+
+            queryset = TenderDecision.objects.filter(
+                pk=Subquery(latest_decision),
+                decision=TenderDecision.Decision.HOLD
+            ).select_related(
+                "tender",
+                "tender__priority"
+            ).order_by("-pk")
+
+            records_total = queryset.count()
+
+            if search_value:
+                search_filter = (
+                    Q(tender__tender_id__icontains=search_value)
+                    | Q(tender__source_tender_id__icontains=search_value)
+                    | Q(tender__tender_ref_no__icontains=search_value)
+                    | Q(tender__title__icontains=search_value)
+                    | Q(tender__description__icontains=search_value)
+                    | Q(tender__company_name__icontains=search_value)
+                    | Q(tender__state__icontains=search_value)
+                    | Q(tender__city__icontains=search_value)
+                )
+
+                if search_value.isdigit():
+                    search_filter |= Q(tender__pk=int(search_value))
+
+                queryset = queryset.filter(search_filter)
+
+            records_filtered = queryset.count()
+
+            paginator = Paginator(queryset, length)
+            page_number = (start // length) + 1
+            page = paginator.get_page(page_number)
+
+            data = []
+
+            for decision_record in page.object_list:
+                tender = decision_record.tender
+                priority = getattr(tender, "priority", None)
+
+                location_parts = [
+                    value for value in [tender.city, tender.state] if value
+                ]
+
+                data.append({
+                    "id": tender.id,
+                    "my_tender_id": None,
+                    "tender_id": tender.tender_id,
+                    "title": tender.title,
+                    "tender_ref_no": tender.tender_ref_no,
+                    "authority": tender.company_name,
+                    "location": ", ".join(location_parts) if location_parts else "Pan India",
+                    "capacity_mw": (
+                        float(priority.capacity_mw)
+                        if priority and priority.capacity_mw is not None
+                        else None
+                    ),
+                    "amount_crore": (
+                        float(priority.amount_crore)
+                        if priority and priority.amount_crore is not None
+                        else None
+                    ),
+                    "tender_value": (
+                        float(tender.tender_value)
+                        if tender.tender_value is not None
+                        else None
+                    ),
+                    "due_date": (
+                        tender.closing_date.strftime("%d-%m-%Y")
+                        if tender.closing_date else None
+                    ),
+                    "closing_date": (
+                        tender.closing_date.isoformat()
+                        if tender.closing_date else None
+                    ),
+                    "status": "HOLD",
+                    "status_label": "On Hold",
+                    "view_url": f"/tenders/{tender.id}/",
+                    "workspace_url": None,
+                })
+
+            return Response({
+                "draw": int(request.GET.get("draw", 1)),
+                "recordsTotal": records_total,
+                "recordsFiltered": records_filtered,
+                "data": data,
+            }, status=status.HTTP_200_OK)
 
         # Only tenders added to My Tenders
         queryset = MyTender.objects.select_related("tender", "tender__priority")
