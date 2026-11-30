@@ -207,6 +207,7 @@ class PQExtractionService:
                 },
             ],
             text_format=PQExtractionResult,
+            temperature=0,
         )
 
         parsed = response.output_parsed
@@ -217,16 +218,11 @@ class PQExtractionService:
             )
 
         result = parsed.model_dump()
-
+        category_keys = ("technical_criteria","financial_criteria","general_criteria","consortium_criteria","spv_criteria",)
         return {
             "tender_id": tender_id,
             **result,
             "insufficient_evidence": not any(
-                result.get(key)
-                for key in (
-                    "financial_criteria",
-                    "technical_criteria",
-                    "other_criteria",
-                )
+                result.get(key) for key in category_keys
             ),
         }

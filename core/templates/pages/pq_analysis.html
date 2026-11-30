@@ -138,6 +138,19 @@
         margin-bottom: 15px;
     }
 
+    .recommendation-score {
+        width: 112px; height: 112px; border-radius: 50%;
+        border: 8px solid #dbeafe; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .recommendation-score strong { font-size: 32px; line-height: 1; font-weight: 800; }
+    .recommendation-section-card {
+        border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; height: 100%;
+    }
+    .recommendation-list { padding-left: 18px; margin-bottom: 0; }
+    .recommendation-list li { margin-bottom: 8px; font-size: 13px; }
+    .recommendation-list li:last-child { margin-bottom: 0; }
+
     @media(max-width: 768px) {
         .pq-page {
             padding: 85px 14px 30px;
@@ -265,6 +278,7 @@
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#generalTab" type="button"><i class="fa-solid fa-building me-1"></i> General</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#consortiumTab" type="button"><i class="fa-solid fa-people-group me-1"></i> Consortium / JV</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#spvTab" type="button"><i class="fa-solid fa-diagram-project me-1"></i> SPV / Project Company</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#recommendationTab" type="button"><i class="fa-solid fa-lightbulb me-1"></i> Recommendation</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#gapsTab" type="button"><i class="fa-solid fa-triangle-exclamation me-1"></i> Critical Gaps</button></li>
         </ul>
 
@@ -338,6 +352,81 @@
                         <thead><tr><th>Criterion</th><th>Tender Requirement</th><th>Company Evidence</th><th>Assessment</th><th>Sources &amp; Citations</th></tr></thead>
                         <tbody id="spvCriteriaBody"><tr><td colspan="5" class="text-center text-secondary py-4">No SPV / Project Company criteria available.</td></tr></tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- Tender Recommendation -->
+            <div class="tab-pane fade" id="recommendationTab">
+                <div id="recommendationEmpty" class="pq-empty">
+                    <i class="fa-solid fa-lightbulb d-block"></i>
+                    <h6 class="fw-bold text-dark">No Recommendation Available</h6>
+                    <p class="small mb-0">The recommendation will appear here after PQ analysis and recommendation generation are completed.</p>
+                </div>
+
+                <div id="recommendationContent" hidden>
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-lg-4">
+                            <div class="recommendation-section-card d-flex align-items-center gap-3">
+                                <div class="recommendation-score">
+                                    <strong id="recommendationScore">—</strong>
+                                    <span class="small text-secondary">/ 100</span>
+                                </div>
+                                <div>
+                                    <div class="pq-label">Recommendation Score</div>
+                                    <div class="fw-bold mt-2" id="recommendationDecision">—</div>
+                                    <div class="small text-secondary mt-1">Confidence: <span id="recommendationConfidence">—</span></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-8">
+                            <div class="recommendation-section-card">
+                                <div class="pq-label mb-2">Executive Summary</div>
+                                <div class="small" id="recommendationSummary">No recommendation summary available.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6 class="pq-heading">Section Assessment</h6>
+                    <div class="row g-3 mb-4" id="recommendationSectionAssessment"></div>
+
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-6">
+                            <div class="recommendation-section-card">
+                                <h6 class="fw-bold text-success mb-3"><i class="fa-solid fa-circle-check me-2"></i>Key Strengths</h6>
+                                <div id="recommendationStrengths"></div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="recommendation-section-card">
+                                <h6 class="fw-bold text-danger mb-3"><i class="fa-solid fa-triangle-exclamation me-2"></i>Major Risks</h6>
+                                <div id="recommendationRisks"></div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="recommendation-section-card">
+                                <h6 class="fw-bold text-danger mb-3"><i class="fa-solid fa-ban me-2"></i>Mandatory Blockers</h6>
+                                <div id="recommendationBlockers"></div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="recommendation-section-card">
+                                <h6 class="fw-bold text-warning mb-3"><i class="fa-solid fa-circle-question me-2"></i>Information Gaps</h6>
+                                <div id="recommendationInformationGaps"></div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="recommendation-section-card">
+                                <h6 class="fw-bold mb-3"><i class="fa-solid fa-list-check me-2 text-primary"></i>Recommended Action Items</h6>
+                                <div id="recommendationActionItems"></div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="recommendation-section-card">
+                                <h6 class="fw-bold mb-3">Why This Recommendation?</h6>
+                                <div id="recommendationReasons"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -500,6 +589,99 @@
         }
 
 
+        function renderRecommendationList(items, targetId, emptyMessage) {
+            const container = document.getElementById(targetId);
+            if (!Array.isArray(items) || !items.length) {
+                container.innerHTML = `<p class="small text-secondary mb-0">${escapeHTML(emptyMessage)}</p>`;
+                return;
+            }
+            container.innerHTML = `<ul class="recommendation-list">${items.map(item =>
+                `<li>${escapeHTML(item)}</li>`).join("")}</ul>`;
+        }
+
+        function recommendationStatusClass(status) {
+            switch ((status || "").toUpperCase()) {
+                case "GO": return "status-meets";
+                case "NO_GO": return "status-fails";
+                case "CONDITIONAL_GO": return "status-partial";
+                default: return "status-review";
+            }
+        }
+
+        function renderRecommendation(recommendation) {
+            const empty = document.getElementById("recommendationEmpty");
+            const content = document.getElementById("recommendationContent");
+
+            if (!recommendation) {
+                empty.hidden = false;
+                content.hidden = true;
+                return;
+            }
+
+            if (recommendation.status === "FAILED") {
+                empty.hidden = false;
+                content.hidden = true;
+                empty.innerHTML = `
+                    <i class="fa-solid fa-circle-exclamation d-block text-warning"></i>
+                    <h6 class="fw-bold text-dark">Recommendation Could Not Be Generated</h6>
+                    <p class="small mb-0">PQ analysis is available, but recommendation generation did not return a result.</p>
+                `;
+                return;
+            }
+
+            empty.hidden = true;
+            content.hidden = false;
+
+            const score = Number(recommendation.recommendation_score);
+            document.getElementById("recommendationScore").textContent =
+                Number.isFinite(score) ? score : "—";
+
+            const decision = recommendation.recommendation || "NEEDS_REVIEW";
+            document.getElementById("recommendationDecision").innerHTML = `
+                <span class="pq-status ${recommendationStatusClass(decision)}">${escapeHTML(statusLabel(decision))}</span>
+            `;
+            document.getElementById("recommendationConfidence").textContent =
+                statusLabel(recommendation.confidence || "NOT SPECIFIED");
+            document.getElementById("recommendationSummary").textContent =
+                recommendation.executive_summary || "No executive summary available.";
+
+            const sections = recommendation.section_assessment || {};
+            const labels = {
+                technical: "Technical",
+                financial: "Financial",
+                general: "General Eligibility",
+                consortium: "Consortium / JV",
+                spv: "SPV / Project Company"
+            };
+
+            document.getElementById("recommendationSectionAssessment").innerHTML =
+                Object.entries(labels).map(([key, label]) => {
+                    const section = sections[key];
+                    if (!section) {
+                        return `<div class="col-12 col-md-6 col-xl"><div class="recommendation-section-card">
+                            <div class="fw-bold small">${label}</div><div class="small text-secondary mt-2">Assessment unavailable.</div>
+                        </div></div>`;
+                    }
+                    const sectionScore = Number(section.score);
+                    return `<div class="col-12 col-md-6 col-xl"><div class="recommendation-section-card">
+                        <div class="fw-bold small">${label}</div>
+                        <div class="d-flex align-items-baseline gap-1 mt-2">
+                            <strong class="fs-4">${Number.isFinite(sectionScore) ? sectionScore : "—"}</strong>
+                            <span class="small text-secondary">/ 100</span>
+                        </div>
+                        <div class="small fw-semibold mt-1">${escapeHTML(statusLabel(section.assessment || "NEEDS_REVIEW"))}</div>
+                        <p class="small text-secondary mt-2 mb-0">${escapeHTML(section.reasoning || "No reasoning provided.")}</p>
+                    </div></div>`;
+                }).join("");
+
+            renderRecommendationList(recommendation.strengths, "recommendationStrengths", "No specific strengths returned.");
+            renderRecommendationList(recommendation.major_risks, "recommendationRisks", "No major risks returned.");
+            renderRecommendationList(recommendation.mandatory_blockers, "recommendationBlockers", "No mandatory blockers identified.");
+            renderRecommendationList(recommendation.information_gaps, "recommendationInformationGaps", "No information gaps identified.");
+            renderRecommendationList(recommendation.action_items, "recommendationActionItems", "No action items returned.");
+            renderRecommendationList(recommendation.recommendation_reasons, "recommendationReasons", "No additional reasoning returned.");
+        }
+
         function renderAnalysis(result) {
             const comparison = result.comparison || {};
             const technical = comparison.technical_results || [];
@@ -524,6 +706,10 @@
             renderCriteria(consortium, "consortiumCriteriaBody");
             renderCriteria(spv, "spvCriteriaBody");
             renderGaps(comparison.critical_gaps || []);
+
+            const recommendation =
+                result.recommendation || comparison.recommendation || null;
+            renderRecommendation(recommendation);
 
             const overallStatus = result.overall_status || comparison.overall_status || result.status || "NEEDS_REVIEW";
             setStatus("Analysis Completed", statusLabel(overallStatus), statusClass(overallStatus));

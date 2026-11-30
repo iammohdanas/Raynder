@@ -646,11 +646,13 @@ def pq_analysis_task_status(request, task_id):
     }
 
     if analysis.status == TenderPQAnalysis.Status.COMPLETED:
+        comparison = analysis.comparison_result or {}
         response["result"] = {
             "tender_id": analysis.tender.tender_id,
             "overall_status": analysis.overall_status,
             "extraction": analysis.extraction_result,
             "comparison": analysis.comparison_result,
+            "recommendation": comparison.get("recommendation"),
         }
 
     elif analysis.status == TenderPQAnalysis.Status.FAILED:
@@ -704,11 +706,13 @@ def get_latest_pq_analysis(request, tender_id):
     }
 
     if analysis.status == TenderPQAnalysis.Status.COMPLETED:
+        comparison = analysis.comparison_result or {}
         response["result"] = {
             "tender_id": tender.tender_id,
             "overall_status": analysis.overall_status,
             "extraction": analysis.extraction_result,
             "comparison": analysis.comparison_result,
+            "recommendation": comparison.get("recommendation"),
         }
 
     elif analysis.status == TenderPQAnalysis.Status.FAILED:

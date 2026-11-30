@@ -439,14 +439,13 @@ def run_document_pipeline(tender_id):
 @shared_task
 def run_pq_analysis(tender_id, analysis_id):
     """
-    Generate PQ analysis and persist the complete result.
+    Generate PQ analysis and tender recommendation,
+    then persist the complete result.
 
     tender_id: External Tender.tender_id
     analysis_id: TenderPQAnalysis UUID
     """
-
     analysis = TenderPQAnalysis.objects.get(id=analysis_id)
-
     try:
         analysis.status = TenderPQAnalysis.Status.RUNNING
         analysis.started_at = timezone.now()
@@ -457,24 +456,27 @@ def run_pq_analysis(tender_id, analysis_id):
                 "updated_at",
             ]
         )
-
-        # Generate PQ analysis using existing services.
+        # 1. Run PQ Analysis + Recommendation Agent.
         result = PQAnalysisService.analyze(tender_id)
 
         extraction = result.get("extraction") or {}
         comparison = result.get("comparison") or {}
+        recommendation = result.get("recommendation")
+        # Ensure we have dictionaries for JSONField persistence.
+        if not isinstance(extraction, dict):
+            extraction = {}
+        if not isinstance(comparison, dict):
+            comparison = {}
 
-        # Collect all comparison criteria.
+        # 2. Collect all comparison criteria.
         criteria = []
-
-        for key in ("technical_results", "financial_results", "general_results", "consortium_results", "spv_results"):
+        for key in ("technical_results", "financial_results", "general_results", "consortium_results", "spv_results",):
             items = comparison.get(key, [])
             if isinstance(items, list):
                 criteria.extend(items)
 
-        # Calculate summary counts.
+        # 3. Calculate PQ summary counts.
         total_criteria = len(criteria)
-
         requirements_met = sum(
             1
             for item in criteria
@@ -488,15 +490,23 @@ def run_pq_analysis(tender_id, analysis_id):
             == "DOES_NOT_MEET"
         )
 
-        overall_status = result.get("overall_status") or result.get("status", "")
+        overall_status = (
+            result.get("overall_status")
+            or result.get("status", "")
+        )
 
-        # Persist complete analysis.
+        # 4. Store recommendation inside the existing
+        # comparison_result JSONField.
+        if recommendation is not None:
+            comparison["recommendation"] = recommendation
+
+        # 5. Persist complete analysis.
         analysis.extraction_result = extraction
         analysis.comparison_result = comparison
 
-        analysis.overall_status = str(
-            overall_status
-        ).lower()
+        # Keep this as the PQ qualification status.
+        # Recommendation is stored separately inside comparison_result.
+        analysis.overall_status = str(overall_status).lower()
 
         analysis.total_criteria = total_criteria
         analysis.requirements_met = requirements_met
@@ -508,6 +518,14 @@ def run_pq_analysis(tender_id, analysis_id):
 
         analysis.save()
 
+        logger.info(
+            "PQ analysis completed | tender_id=%s | "
+            "recommendation=%s | score=%s",
+            tender_id,
+            (recommendation or {}).get("recommendation", "UNAVAILABLE"),
+            (recommendation or {}).get("recommendation_score"),
+        )
+
         return {
             "success": True,
             "analysis_id": str(analysis.id),
@@ -516,6 +534,7 @@ def run_pq_analysis(tender_id, analysis_id):
             "total_criteria": total_criteria,
             "requirements_met": requirements_met,
             "critical_gaps": critical_gaps,
+            "recommendation": recommendation,
         }
 
     except Exception as exc:
@@ -539,6 +558,7 @@ def run_pq_analysis(tender_id, analysis_id):
         )
 
         raise
+
 
 
 

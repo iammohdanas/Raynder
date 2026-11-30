@@ -101,6 +101,7 @@ class PQComparisonService:
                 },
             ],
             text_format=PQComparisonResult,
+            temperature=0,
         )
 
         parsed = response.output_parsed
