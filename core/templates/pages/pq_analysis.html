@@ -122,6 +122,10 @@
         border-bottom-color: #2563eb;
     }
 
+    .pq-table td:last-child {
+        min-width: 230px;
+    }
+
     .pq-empty {
         padding: 55px 20px;
         text-align: center;
@@ -255,35 +259,13 @@
     <div class="pq-card mb-4">
 
         <ul class="nav pq-nav mb-4" id="pqAnalysisTabs">
-            <li class="nav-item">
-                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#overviewTab" type="button">
-                    <i class="fa-solid fa-chart-line me-1"></i> Overview
-                </button>
-            </li>
-
-            <li class="nav-item">
-                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#financialTab" type="button">
-                    <i class="fa-solid fa-indian-rupee-sign me-1"></i> Financial PQ
-                </button>
-            </li>
-
-            <li class="nav-item">
-                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#technicalTab" type="button">
-                    <i class="fa-solid fa-gears me-1"></i> Technical PQ
-                </button>
-            </li>
-
-            <li class="nav-item">
-                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#otherTab" type="button">
-                    <i class="fa-solid fa-file-circle-check me-1"></i> Other Criteria
-                </button>
-            </li>
-
-            <li class="nav-item">
-                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#gapsTab" type="button">
-                    <i class="fa-solid fa-triangle-exclamation me-1"></i> Critical Gaps
-                </button>
-            </li>
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#overviewTab" type="button"><i class="fa-solid fa-chart-line me-1"></i> Overview</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#technicalTab" type="button"><i class="fa-solid fa-gears me-1"></i> Technical</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#financialTab" type="button"><i class="fa-solid fa-indian-rupee-sign me-1"></i> Financial</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#generalTab" type="button"><i class="fa-solid fa-building me-1"></i> General</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#consortiumTab" type="button"><i class="fa-solid fa-people-group me-1"></i> Consortium / JV</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#spvTab" type="button"><i class="fa-solid fa-diagram-project me-1"></i> SPV / Project Company</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#gapsTab" type="button"><i class="fa-solid fa-triangle-exclamation me-1"></i> Critical Gaps</button></li>
         </ul>
 
         <div class="tab-content">
@@ -309,80 +291,52 @@
 
             </div>
 
-            <!-- Financial -->
-            <div class="tab-pane fade" id="financialTab">
-                <h6 class="pq-heading">Financial Eligibility Criteria</h6>
-
-                <div class="table-responsive">
-                    <table class="table pq-table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Criterion</th>
-                                <th>Tender Requirement</th>
-                                <th>Company Evidence</th>
-                                <th>Assessment</th>
-                                <th>Source</th>
-                            </tr>
-                        </thead>
-                        <tbody id="financialCriteriaBody">
-                            <tr>
-                                <td colspan="5" class="text-center text-secondary py-4">
-                                    No financial criteria available.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Technical -->
             <div class="tab-pane fade" id="technicalTab">
                 <h6 class="pq-heading">Technical Eligibility Criteria</h6>
-
                 <div class="table-responsive">
                     <table class="table pq-table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Criterion</th>
-                                <th>Tender Requirement</th>
-                                <th>Company Evidence</th>
-                                <th>Assessment</th>
-                                <th>Source</th>
-                            </tr>
-                        </thead>
-                        <tbody id="technicalCriteriaBody">
-                            <tr>
-                                <td colspan="5" class="text-center text-secondary py-4">
-                                    No technical criteria available.
-                                </td>
-                            </tr>
-                        </tbody>
+                        <thead><tr><th>Criterion</th><th>Tender Requirement</th><th>Company Evidence</th><th>Assessment</th><th>Sources &amp; Citations</th></tr></thead>
+                        <tbody id="technicalCriteriaBody"><tr><td colspan="5" class="text-center text-secondary py-4">No technical criteria available.</td></tr></tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Other -->
-            <div class="tab-pane fade" id="otherTab">
-                <h6 class="pq-heading">Other Eligibility Criteria</h6>
-
+            <div class="tab-pane fade" id="financialTab">
+                <h6 class="pq-heading">Financial Eligibility Criteria</h6>
                 <div class="table-responsive">
                     <table class="table pq-table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Criterion</th>
-                                <th>Tender Requirement</th>
-                                <th>Company Evidence</th>
-                                <th>Assessment</th>
-                                <th>Source</th>
-                            </tr>
-                        </thead>
-                        <tbody id="otherCriteriaBody">
-                            <tr>
-                                <td colspan="5" class="text-center text-secondary py-4">
-                                    No other criteria available.
-                                </td>
-                            </tr>
-                        </tbody>
+                        <thead><tr><th>Criterion</th><th>Tender Requirement</th><th>Company Evidence</th><th>Assessment</th><th>Sources &amp; Citations</th></tr></thead>
+                        <tbody id="financialCriteriaBody"><tr><td colspan="5" class="text-center text-secondary py-4">No financial criteria available.</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="generalTab">
+                <h6 class="pq-heading">General Eligibility Criteria</h6>
+                <div class="table-responsive">
+                    <table class="table pq-table table-hover">
+                        <thead><tr><th>Criterion</th><th>Tender Requirement</th><th>Company Evidence</th><th>Assessment</th><th>Sources &amp; Citations</th></tr></thead>
+                        <tbody id="generalCriteriaBody"><tr><td colspan="5" class="text-center text-secondary py-4">No general criteria available.</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="consortiumTab">
+                <h6 class="pq-heading">Consortium / Joint Venture Rules</h6>
+                <div class="table-responsive">
+                    <table class="table pq-table table-hover">
+                        <thead><tr><th>Criterion</th><th>Tender Requirement</th><th>Company Evidence</th><th>Assessment</th><th>Sources &amp; Citations</th></tr></thead>
+                        <tbody id="consortiumCriteriaBody"><tr><td colspan="5" class="text-center text-secondary py-4">No consortium / JV criteria available.</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="spvTab">
+                <h6 class="pq-heading">SPV / Project Company Requirements</h6>
+                <div class="table-responsive">
+                    <table class="table pq-table table-hover">
+                        <thead><tr><th>Criterion</th><th>Tender Requirement</th><th>Company Evidence</th><th>Assessment</th><th>Sources &amp; Citations</th></tr></thead>
+                        <tbody id="spvCriteriaBody"><tr><td colspan="5" class="text-center text-secondary py-4">No SPV / Project Company criteria available.</td></tr></tbody>
                     </table>
                 </div>
             </div>
@@ -405,22 +359,6 @@
         </div>
     </div>
 
-    <!-- Evidence -->
-    <div class="pq-card">
-        <h6 class="pq-heading mb-2">
-            <i class="fa-solid fa-file-lines text-primary me-2"></i>
-            Source Evidence & References
-        </h6>
-
-        <p class="text-secondary small">
-            Every extracted PQ requirement will retain its source document,
-            page number and supporting quotation for verification.
-        </p>
-
-        <div id="pqEvidenceList" class="text-secondary small">
-            No source evidence available yet.
-        </div>
-    </div>
 
 </div>
 
@@ -501,54 +439,39 @@
 
         function renderCriteria(items, targetId) {
             const tbody = document.getElementById(targetId);
-
             if (!items || !items.length) {
-                tbody.innerHTML = `
-                <tr>
-                    <td colspan="5" class="text-center text-secondary py-4">
-                        No criteria extracted.
-                    </td>
-                </tr>
-            `;
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center text-secondary py-4">No criteria extracted.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = items.map(item => {
-                const source = [
-                    item.source_document,
-                    item.page_number ? `Page ${item.page_number}` : ""
-                ].filter(Boolean).join(" · ");
+            tbody.innerHTML = items.map((item, index) => {
+                const sourceId = `pq-source-${targetId}-${index}`;
+                const sourceDocument = item.source_document || "Source document unavailable";
+                const page = item.page_number ? `Page ${item.page_number}` : "Page not specified";
+                const chunkId = item.chunk_id || "Chunk reference unavailable";
+                const quote = item.evidence_quote || "No supporting quotation was returned.";
 
                 return `
-                <tr>
-                    <td class="fw-semibold">
-                        ${escapeHTML(item.criterion)}
-                    </td>
-
-                    <td>
-                        ${escapeHTML(item.tender_requirement || item.requirement)}
-                    </td>
-
-                    <td>
-                        ${escapeHTML(item.company_evidence || "Not established")}
-                    </td>
-
-                    <td>
-                        <span class="pq-status ${statusClass(item.status)}">
-                            ${escapeHTML(statusLabel(item.status))}
-                        </span>
-                    </td>
-
-                    <td>
-                        <div class="small fw-semibold">
-                            ${escapeHTML(source || "Source unavailable")}
-                        </div>
-                        <div class="small text-secondary">
-                            ${escapeHTML(item.chunk_id || "")}
-                        </div>
-                    </td>
-                </tr>
-            `;
+                    <tr>
+                        <td class="fw-semibold">${escapeHTML(item.criterion || "Eligibility requirement")}</td>
+                        <td>${escapeHTML(item.short_requirement || item.tender_requirement || item.requirement || "Not specified")}</td>
+                        <td>${escapeHTML(item.company_evidence || "Not established")}</td>
+                        <td><span class="pq-status ${statusClass(item.status)}">${escapeHTML(statusLabel(item.status))}</span></td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-secondary" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#${sourceId}"
+                                aria-expanded="false" aria-controls="${sourceId}">
+                                <i class="fa-solid fa-chevron-down me-1"></i> View sources
+                            </button>
+                            <div class="collapse mt-2" id="${sourceId}">
+                                <div class="border rounded-3 p-3 bg-light" style="min-width:240px;">
+                                    <div class="small fw-semibold text-dark">${escapeHTML(sourceDocument)}</div>
+                                    <div class="small text-secondary mt-1">${escapeHTML(page)} · ${escapeHTML(chunkId)}</div>
+                                    <blockquote class="border-start border-3 ps-3 mt-2 mb-0 small text-secondary">${escapeHTML(quote)}</blockquote>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>`;
             }).join("");
         }
 
@@ -576,87 +499,35 @@
         `;
         }
 
-        function renderEvidence(extraction) {
-            const container = document.getElementById("pqEvidenceList");
-
-            const allCriteria = [
-                ...(extraction.financial_criteria || []),
-                ...(extraction.technical_criteria || []),
-                ...(extraction.other_criteria || [])
-            ];
-
-            if (!allCriteria.length) {
-                container.textContent = "No source evidence available.";
-                return;
-            }
-
-            container.innerHTML = allCriteria.map(item => `
-            <div class="border-bottom py-3">
-                <div class="fw-semibold text-dark mb-1">
-                    ${escapeHTML(item.criterion)}
-                </div>
-
-                <div class="small text-secondary mb-2">
-                    ${escapeHTML(item.source_document)}
-                    ${item.page_number ? ` · Page ${escapeHTML(item.page_number)}` : ""}
-                    · Chunk: ${escapeHTML(item.chunk_id)}
-                </div>
-
-                <blockquote class="border-start border-3 ps-3 mb-0 small text-secondary">
-                    ${escapeHTML(item.evidence_quote)}
-                </blockquote>
-            </div>
-        `).join("");
-        }
 
         function renderAnalysis(result) {
-            const extraction = result.extraction || {};
             const comparison = result.comparison || {};
-
-            const financial = comparison.financial_results || [];
             const technical = comparison.technical_results || [];
-            const other = comparison.other_results || [];
+            const financial = comparison.financial_results || [];
+            const general = comparison.general_results || [];
+            const consortium = comparison.consortium_results || [];
+            const spv = comparison.spv_results || [];
+            const allResults = [...technical, ...financial, ...general, ...consortium, ...spv];
+            const meets = allResults.filter(item => (item.status || "").toUpperCase() === "MEETS").length;
 
-            const allResults = [...financial, ...technical, ...other];
-
-            const meets = allResults.filter(
-                item => item.status === "MEETS"
-            ).length;
-
-            document.getElementById("overallPQStatus").textContent =
-                comparison.overall_status || result.status || "—";
-
-            document.getElementById("totalCriteria").textContent =
-                allResults.length;
-
+            document.getElementById("overallPQStatus").textContent = comparison.overall_status || result.overall_status || result.status || "—";
+            document.getElementById("totalCriteria").textContent = allResults.length;
             document.getElementById("criteriaMet").textContent = meets;
-
-            document.getElementById("criticalGaps").textContent =
-                (comparison.critical_gaps || []).length;
-
-            document.getElementById("pqSummary").textContent =
-                comparison.summary || "No summary available.";
-
+            document.getElementById("criticalGaps").textContent = (comparison.critical_gaps || []).length;
+            document.getElementById("pqSummary").textContent = comparison.summary || result.summary || "No summary available.";
             document.getElementById("pqOverviewEmpty").hidden = true;
             document.getElementById("pqOverviewContent").hidden = false;
 
-            renderCriteria(financial, "financialCriteriaBody");
             renderCriteria(technical, "technicalCriteriaBody");
-            renderCriteria(other, "otherCriteriaBody");
-
+            renderCriteria(financial, "financialCriteriaBody");
+            renderCriteria(general, "generalCriteriaBody");
+            renderCriteria(consortium, "consortiumCriteriaBody");
+            renderCriteria(spv, "spvCriteriaBody");
             renderGaps(comparison.critical_gaps || []);
-            renderEvidence(extraction);
 
-            const overallStatus = result.overall_status || comparison.overall_status || "NEEDS_REVIEW";
-
-            setStatus(
-                "Analysis Completed",
-                statusLabel(overallStatus),
-                statusClass(overallStatus)
-            );
-
-            updatedAt.textContent =
-                "PQ analysis completed successfully.";
+            const overallStatus = result.overall_status || comparison.overall_status || result.status || "NEEDS_REVIEW";
+            setStatus("Analysis Completed", statusLabel(overallStatus), statusClass(overallStatus));
+            updatedAt.textContent = "PQ analysis completed successfully.";
         }
 
         async function pollTask(taskId) {

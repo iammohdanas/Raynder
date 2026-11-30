@@ -467,13 +467,8 @@ def run_pq_analysis(tender_id, analysis_id):
         # Collect all comparison criteria.
         criteria = []
 
-        for key in (
-            "financial_results",
-            "technical_results",
-            "other_results",
-        ):
+        for key in ("technical_results", "financial_results", "general_results", "consortium_results", "spv_results"):
             items = comparison.get(key, [])
-
             if isinstance(items, list):
                 criteria.extend(items)
 
@@ -493,7 +488,7 @@ def run_pq_analysis(tender_id, analysis_id):
             == "DOES_NOT_MEET"
         )
 
-        overall_status = result.get("overall_status", "")
+        overall_status = result.get("overall_status") or result.get("status", "")
 
         # Persist complete analysis.
         analysis.extraction_result = extraction

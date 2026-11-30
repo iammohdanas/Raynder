@@ -44,6 +44,9 @@ class PQAnalysisService:
         return {
             "tender_id": tender_id,
             "status": comparison.get("overall_status"),
+            "overall_status": comparison.get("overall_status"),
+            "summary": comparison.get("summary"),
+            "critical_gaps": comparison.get("critical_gaps", []),
             "extraction": extraction,
             "comparison": comparison,
         }

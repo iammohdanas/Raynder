@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 class PQCriterion(BaseModel):
     criterion: str
     requirement: str
+    short_requirement: str
 
     operator: str | None = None
     required_value: float | None = None
@@ -30,20 +31,42 @@ class PQCriterion(BaseModel):
 
 
 class PQExtractionResult(BaseModel):
-    financial_criteria: list[PQCriterion] = Field(default_factory=list)
     technical_criteria: list[PQCriterion] = Field(default_factory=list)
-    other_criteria: list[PQCriterion] = Field(default_factory=list)
+    financial_criteria: list[PQCriterion] = Field(default_factory=list)
+    general_criteria: list[PQCriterion] = Field(default_factory=list)
+    consortium_criteria: list[PQCriterion] = Field(default_factory=list)
+    spv_criteria: list[PQCriterion] = Field(default_factory=list)
 
 
 class PQExtractionService:
 
     RETRIEVAL_QUERIES = [
-        "Minimum average annual turnover, annual turnover and financial eligibility criteria",
-        "Net worth, net profit, working capital and financial capability requirements",
-        "Similar work experience, completed projects, project capacity and contract value requirements",
-        "Technical eligibility, EPC experience, project execution and technical qualification criteria",
-        "Bidder eligibility, certifications, consortium, joint venture and other prequalification requirements",
-    ]
+            # 1. Technical
+            "Technical qualification, BESS and renewable energy technology, "
+            "commercially established operational technology, commissioning, "
+            "technology tie-up, Format 6.7 and Format 6.9",
+
+            # 2. Financial
+            "Financial eligibility, net worth, annual turnover, PBDIT, "
+            "working capital, line of credit, audited financial statements, "
+            "financial year, block-wise financial thresholds",
+
+            # 3. General
+            "General bidder eligibility, company incorporation, LLP eligibility, "
+            "blacklisting, wilful defaulter, insolvency CIRP, litigation, "
+            "land-border restrictions, conflict of interest, MoA and cybersecurity",
+
+            # 4. Consortium / JV
+            "Consortium and joint venture eligibility, lead member, voting rights, "
+            "equity commitment, financial qualification, consortium agreement, "
+            "power of attorney, integrity pact and partner guarantees",
+
+            # 5. SPV / Project Company
+            "Special purpose vehicle SPV, project company formation, "
+            "ownership percentage, subsidiary requirements, shareholding, "
+            "controlling shareholder, change of control, promoter restrictions "
+            "and lender substitution",
+        ]
 
     def __init__(self):
         self.client = OpenAI(
@@ -98,9 +121,11 @@ class PQExtractionService:
         if not contexts:
             return {
                 "tender_id": tender_id,
-                "financial_criteria": [],
                 "technical_criteria": [],
-                "other_criteria": [],
+                "financial_criteria": [],
+                "general_criteria": [],
+                "consortium_criteria": [],
+                "spv_criteria": [],
                 "insufficient_evidence": True,
             }
 
@@ -115,40 +140,55 @@ class PQExtractionService:
                 f"Passage:\n{item.get('text')}"
             )
 
-        instructions = """
-You are a tender pre-qualification (PQ) criteria extraction assistant.
+        instructions = """Classify every extracted requirement into exactly one of these five categories:
 
-Extract all explicitly stated bidder eligibility and pre-qualification
-requirements from the supplied tender-document passages.
+                1. technical_criteria
+                - Technical experience and project execution
+                - BESS / renewable energy technology requirements
+                - Commercially established and operational technology
+                - Technology declarations and tie-ups
 
-Classify requirements into:
-1. Financial criteria
-2. Technical criteria
-3. Other criteria
+                2. financial_criteria
+                - Net worth
+                - Annual turnover
+                - PBDIT / profitability
+                - Working capital and line of credit
+                - Financial statements and financial-year conditions
 
-Financial criteria may include turnover, net worth, profitability,
-working capital and financial capability.
+                3. general_criteria
+                - Incorporation and bidder eligibility
+                - Blacklisting, insolvency and litigation
+                - Land-border restrictions
+                - Conflict of interest
+                - MoA, cybersecurity and statutory declarations
 
-Technical criteria may include similar work experience, project capacity,
-completed projects, contract value and execution experience.
+                4. consortium_criteria
+                - Consortium / JV eligibility
+                - Lead member and controlling shareholding
+                - Equity commitment and financial contribution
+                - Consortium agreement, PoA and Board Resolutions
+                - Integrity Pact and partner-wise PBG
 
-Other criteria may include certifications, bidder eligibility,
-consortium/JV conditions and other qualification requirements.
+                5. spv_criteria
+                - SPV / Project Company formation
+                - Ownership and shareholding requirements
+                - Subsidiary and controlling-shareholder conditions
+                - Change-of-control restrictions
+                - Lender-led promoter substitution
 
-Rules:
-- Use only the supplied passages.
-- Do not invent or assume any requirement.
-- Preserve the actual requirement and its conditions.
-- Extract numeric values wherever explicitly available.
-- Use null for fields that are not explicitly stated.
-- Do not confuse EMD, tender fees or bid security with PQ eligibility.
-- Do not treat general tender information as a qualification criterion.
-- Every extracted criterion must have a supporting source.
-- evidence_quote must be a short, contiguous, verbatim quote.
-- Preserve the exact document name, page number and chunk ID.
-- Do not combine separate requirements into one criterion.
-- Do not omit conditions such as financial years or completion status.
-"""
+                For every criterion:
+                - criterion: short name of the eligibility requirement.
+                - short_requirement: one concise, readable statement suitable for a UI tab.
+                - requirement: complete requirement with all thresholds, conditions,
+                exceptions and applicable clauses.
+                - Do not omit important values, dates, formats or conditions when
+                generating short_requirement.
+                - Keep separate requirements as separate criteria.
+                - Do not merge unrelated criteria.
+                - Do not classify EMD, tender fee or bid security as PQ eligibility.
+
+                Use only supplied passages. Preserve source references and evidence quotes.
+                """
 
         response = self.client.responses.parse(
             model=self.deployment,

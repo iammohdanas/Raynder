@@ -13,8 +13,9 @@ logger = logging.getLogger(__name__)
 class PQComparisonItem(BaseModel):
     criterion: str
     category: str
-
     status: str
+
+    short_requirement: str
     tender_requirement: str
     company_evidence: str
     explanation: str
@@ -26,9 +27,11 @@ class PQComparisonItem(BaseModel):
 
 
 class PQComparisonResult(BaseModel):
-    financial_results: list[PQComparisonItem] = Field(default_factory=list)
     technical_results: list[PQComparisonItem] = Field(default_factory=list)
-    other_results: list[PQComparisonItem] = Field(default_factory=list)
+    financial_results: list[PQComparisonItem] = Field(default_factory=list)
+    general_results: list[PQComparisonItem] = Field(default_factory=list)
+    consortium_results: list[PQComparisonItem] = Field(default_factory=list)
+    spv_results: list[PQComparisonItem] = Field(default_factory=list)
 
     overall_status: str
     summary: str
@@ -49,42 +52,36 @@ class PQComparisonService:
 
     def compare(self, extraction_result):
 
-        instructions = """
-You are a tender pre-qualification comparison assistant.
+        instructions = """Compare all five categories independently:
 
-Compare the tender's extracted PQ criteria against the supplied
-company credentials.
+                1. Technical criteria
+                2. Financial criteria
+                3. General eligibility
+                4. Consortium / JV rules
+                5. SPV / Project Company requirements
 
-For every criterion:
-1. Determine whether the company satisfies the requirement.
-2. Use only the supplied tender criteria and company credentials.
-3. Do not assume missing company information means the requirement
-   is satisfied.
-4. Do not invent project experience, financial figures or certifications.
-5. Explain the comparison clearly.
-6. Preserve the tender's original requirement and source references.
+                For every extracted criterion:
+                - Preserve the original criterion and its category.
+                - Copy short_requirement into the comparison item's short_requirement.
+                - Compare the complete tender requirement against company credentials.
+                - Do not judge only from the short summary.
+                - Preserve all financial thresholds, block-wise calculations,
+                financial years and applicable conditions.
+                - Assess consortium and SPV conditions separately.
+                - Do not assume the company is eligible for consortium or SPV
+                conditions unless supporting information is available.
 
-Allowed criterion statuses:
-- MEETS: Available company evidence clearly satisfies the requirement.
-- DOES_NOT_MEET: Available company evidence clearly fails the requirement.
-- PARTIALLY_MEETS: Some, but not all, parts of the requirement are met.
-- INSUFFICIENT_INFORMATION: Available credentials do not establish
-  whether the requirement is met.
+                Return results in these exact fields:
+                technical_results, financial_results, general_results,
+                consortium_results and spv_results.
 
-Overall status must be one of:
-- QUALIFIED: All mandatory criteria are clearly met.
-- NOT_QUALIFIED: At least one mandatory criterion clearly fails.
-- NEEDS_REVIEW: Information is missing, ambiguous or partially sufficient.
+                Keep the existing allowed statuses:
+                MEETS, DOES_NOT_MEET, PARTIALLY_MEETS and INSUFFICIENT_INFORMATION.
 
-Important:
-- Do not mark the company NOT_QUALIFIED merely because information
-  is missing.
-- Do not assume a criterion is mandatory unless the extracted
-  requirement establishes that.
-- If mandatory status is unclear, user NEEDS_REVIEW.
-- List only material eligibility gaps under critical_gaps.
-- This is an AI-assisted assessment, not a legal qualification decision.
-"""
+                Overall status:
+                QUALIFIED, NOT_QUALIFIED or NEEDS_REVIEW.
+
+                Missing information must not automatically mean NOT_QUALIFIED."""
 
         response = self.client.responses.parse(
             model=self.deployment,
