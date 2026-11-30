@@ -59,6 +59,7 @@ from django.contrib.auth import get_user_model
 from authenticator.permissions import (get_employee_profile, is_system_admin,is_approved_employee, get_approved_employee_profiles, can_assign_to_employee,)
 from authenticator.permissions import ( get_reporting_tree_profiles, is_system_admin, is_approved_employee, can_assign_to_employee,)
 from django.db.models import OuterRef, Subquery
+from ai.models import TenderPQAnalysis
 
 @api_view(["POST"])
 def sync_tenders(request):
@@ -232,8 +233,48 @@ def get_tender_detail(request, tender_id):
             },
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
- 
- 
+
+
+def get_pq_recommendations(tender_ids):
+    if not tender_ids:
+        return {}
+
+    analyses = (
+        TenderPQAnalysis.objects
+        .filter(
+            tender_id__in=tender_ids,
+            status=TenderPQAnalysis.Status.COMPLETED,
+        )
+        .order_by("tender_id", "-created_at", "-pk")
+        .only("id", "tender_id", "comparison_result")
+    )
+
+    recommendations = {}
+
+    for analysis in analyses:
+        tender_pk = analysis.tender_id
+
+        if tender_pk in recommendations:
+            continue
+
+        comparison = analysis.comparison_result or {}
+        recommendation = comparison.get("recommendation") or {}
+
+        if not recommendation:
+            continue
+
+        if recommendation.get("status") == "FAILED":
+            continue
+
+        recommendations[tender_pk] = {
+            "pq_score": recommendation.get("recommendation_score"),
+            "pq_verdict": recommendation.get("recommendation"),
+            "pq_confidence": recommendation.get("confidence"),
+        }
+
+    return recommendations
+
+
 @api_view(["GET"])
 def get_priority_tenders(request):
     """
@@ -282,10 +323,14 @@ def get_priority_tenders(request):
         page_number = (start // length) + 1
         page = paginator.get_page(page_number)
 
+        tender_ids = [priority.tender_id for priority in page.object_list]
+        pq_recommendations = get_pq_recommendations(tender_ids)
+
         data = []
         for priority in page.object_list:
             tender = priority.tender
             location_parts = [v for v in [tender.city, tender.state] if v]
+            pq_data = pq_recommendations.get(tender.id, {})
 
             data.append({
                 "id": tender.id,
@@ -302,6 +347,9 @@ def get_priority_tenders(request):
                 "fit_score": 0,
                 "recommendation": None,
                 "view_url": f"/tenders/{tender.id}/",
+                "pq_score": pq_data.get("pq_score"),
+                "pq_verdict": pq_data.get("pq_verdict"),
+                "pq_confidence": pq_data.get("pq_confidence"),
             })
         # Statistics
 
@@ -1102,17 +1150,19 @@ def get_my_tenders(request):
             paginator = Paginator(queryset, length)
             page_number = (start // length) + 1
             page = paginator.get_page(page_number)
+            tender_ids = [decision_record.tender_id for decision_record in page.object_list]
+            pq_recommendations = get_pq_recommendations(tender_ids)
 
             data = []
 
             for decision_record in page.object_list:
                 tender = decision_record.tender
                 priority = getattr(tender, "priority", None)
-
+                
                 location_parts = [
                     value for value in [tender.city, tender.state] if value
                 ]
-
+                pq_data = pq_recommendations.get(tender.id, {})
                 data.append({
                     "id": tender.id,
                     "my_tender_id": None,
@@ -1148,6 +1198,9 @@ def get_my_tenders(request):
                     "status_label": "On Hold",
                     "view_url": f"/tenders/{tender.id}/",
                     "workspace_url": None,
+                    "pq_score": pq_data.get("pq_score"),
+                    "pq_verdict": pq_data.get("pq_verdict"),
+                    "pq_confidence": pq_data.get("pq_confidence"),
                 })
 
             return Response({
@@ -1186,6 +1239,9 @@ def get_my_tenders(request):
         paginator = Paginator(queryset, length)
         page_number = (start // length) + 1
         page = paginator.get_page(page_number)
+        
+        tender_ids = [my_tender.tender_id for my_tender in page.object_list]
+        pq_recommendations = get_pq_recommendations(tender_ids)
 
         data = []
         for my_tender in page.object_list:
@@ -1193,6 +1249,7 @@ def get_my_tenders(request):
             # TenderPriority is optional
             priority = getattr(tender, "priority", None)
             location_parts = [value for value in [tender.city, tender.state] if value]
+            pq_data = pq_recommendations.get(tender.id, {})
 
             data.append({
                 "id": tender.id,
@@ -1213,6 +1270,9 @@ def get_my_tenders(request):
                 # Workspace URL will be connected in the next step
                 "view_url": f"/tenders/{tender.id}/",
                 "workspace_url": f"/my-tenders/{my_tender.id}/execution/",
+                "pq_score": pq_data.get("pq_score"),
+                "pq_verdict": pq_data.get("pq_verdict"),
+                "pq_confidence": pq_data.get("pq_confidence"),
             })
 
         # Statistics across all My Tenders, not just the current page

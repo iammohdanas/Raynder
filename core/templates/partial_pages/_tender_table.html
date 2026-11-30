@@ -16,7 +16,8 @@
                     {% else %}
                     <th>Access</th>
                     <th>Fit Score</th>
-                    <th>AI Verdict</th>
+                    <th>PQ Score</th>
+                    <th>PQ Recommendation</th>
                     {% endif %}
 
                     <th class="text-end">Actions</th>
@@ -321,22 +322,88 @@
                             `;
             }
     },
+    // PQ Score
+{
+    data: 'pq_score',
+    render: function (data, type, row) {
+        if (data === null || data === undefined || data === '') {
+            return `<span class="text-muted">—</span>`;
+        }
 
-    // AI Verdict
-    {
-        data: 'recommendation',
-            render: function (data) {
-                if (data === 'BUY') {
-                    return `<span class="badge bg-success-subtle text-success border rounded-pill px-2 py-1">Recommended</span>`;
-                }
+        const score = Number(data);
 
-                if (data === 'SKIP') {
-                    return `<span class="badge bg-danger-subtle text-danger border rounded-pill px-2 py-1">Not Recommended</span>`;
-                }
+        if (Number.isNaN(score)) {
+            return `<span class="text-muted">—</span>`;
+        }
 
-                return `<span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">Pending Review</span>`;
+        let scoreClass = 'score-low';
+
+        if (score >= 75) scoreClass = 'score-high';
+        else if (score >= 50) scoreClass = 'score-mid';
+
+        return `
+            <div class="d-flex flex-column gap-1">
+                <span class="badge ${scoreClass} fw-bold px-2 py-1 rounded-pill">
+                    ${score}/100
+                </span>
+                <div class="progress" style="height: 5px; min-width: 65px;">
+                    <div class="progress-bar"
+                         role="progressbar"
+                         style="width: ${Math.min(100, Math.max(0, score))}%">
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+},
+
+// PQ Recommendation
+{
+    data: 'pq_verdict',
+    render: function (data, type, row) {
+        if (!data) {
+            return `<span class="text-muted">Not Analysed</span>`;
+        }
+
+        const verdicts = {
+            'GO': {
+                label: 'GO',
+                class: 'bg-success-subtle text-success'
+            },
+            'CONDITIONAL_GO': {
+                label: 'Conditional GO',
+                class: 'bg-warning-subtle text-warning'
+            },
+            'NO_GO': {
+                label: 'NO GO',
+                class: 'bg-danger-subtle text-danger'
+            },
+            'NEEDS_REVIEW': {
+                label: 'Needs Review',
+                class: 'bg-info-subtle text-info'
             }
-    },
+        };
+
+        const verdict = verdicts[data] || {
+            label: data,
+            class: 'bg-secondary-subtle text-secondary'
+        };
+
+        return `
+            <div class="d-flex flex-column gap-1">
+                <span class="badge ${verdict.class} rounded-pill px-2 py-1">
+                    ${verdict.label}
+                </span>
+                ${row.pq_confidence ? `
+                    <small class="text-muted">
+                        ${row.pq_confidence} confidence
+                    </small>
+                ` : ''}
+            </div>
+        `;
+    }
+},
+    // AI Verdict
 
     // Actions
     {
