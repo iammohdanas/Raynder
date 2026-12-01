@@ -528,12 +528,18 @@ def create_tender(request):
                 )
 
             tender = serializer.save()
+            # Add to Priority Tenders
+            TenderPriority.objects.create(
+                tender=tender,
+                capacity_mw=None,
+                amount_crore=None
+            )
+
             documents = [
                 document
                 for document in request.FILES.getlist("documents")
                 if document and document.name
             ]
-
             created_documents = []
 
             for document in documents:
@@ -1065,14 +1071,12 @@ def make_tender_decision(request, tender_id):
 
             # GO: Add to My Tenders and create execution workflow
             if decision == TenderDecision.Decision.GO:
-                my_tender, _ = MyTender.objects.get_or_create(
+                my_tender, _ = MyTender.objects.get_or_create(tender=tender)
+                execution, execution_created = create_execution_plan(my_tender=my_tender, created_by=request.user)
+            elif decision == TenderDecision.Decision.NO_GO:
+                MyTender.objects.filter(
                     tender=tender
-                )
-
-                execution, execution_created = create_execution_plan(
-                    my_tender=my_tender,
-                    created_by=request.user
-                )
+                ).delete()
 
             return Response({
                 "success": True,
