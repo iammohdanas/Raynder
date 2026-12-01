@@ -94,11 +94,11 @@ def sync_tenders(request):
 def get_tenders(request):
     """
     Server-side DataTables API.
-
     Supports:
     - Pagination
     - Search
     - Ordering
+    - PQ score and recommendation
     """
     try:
         start = int(request.GET.get("start", 0))
@@ -128,7 +128,6 @@ def get_tenders(request):
                 | Q(city__icontains=search_value)
                 | Q(address__icontains=search_value)
             )
-            # Search using Django model's primary key
             if search_value.isdigit():
                 search_filter |= Q(pk=int(search_value))
             queryset = queryset.filter(search_filter)
@@ -139,26 +138,36 @@ def get_tenders(request):
         page_number = (start // length) + 1
         page = paginator.get_page(page_number)
         serializer = TenderSerializer(page.object_list, many=True)
+        # Fetch PQ recommendations for current page only
+        tender_ids = [tender.id for tender in page.object_list]
+        pq_recommendations = get_pq_recommendations(tender_ids)
 
         data = []
         for tender, serialized in zip(page.object_list, serializer.data):
-            location_parts = [val for val in [tender.city, tender.state] if val]
+            location_parts = [
+                val for val in [tender.city, tender.state] if val
+            ]
+            pq_data = pq_recommendations.get(tender.id, {})
+
             data.append({
                 "id": tender.id,
                 "tender_id": tender.tender_id,
                 "title": tender.title,
                 "tender_ref_no": tender.tender_ref_no,
-                "due_date": tender.closing_date.strftime("%d-%m-%Y") if tender.closing_date else None,
+                "due_date": (tender.closing_date.strftime("%d-%m-%Y") if tender.closing_date else None ),
                 "authority": tender.company_name,
                 "location": ", ".join(location_parts) or "Pan India",
                 "capacity_mw": None,
                 "is_paid": None,
                 "fit_score": 0,
+                # PQ Analysis
+                "pq_score": pq_data.get("pq_score"),
+                "pq_verdict": pq_data.get("pq_verdict"),
+                "pq_confidence": pq_data.get("pq_confidence"),
                 "recommendation": None,
                 "view_url": f"/tenders/{tender.id}/",
                 "tender": serialized,
             })
-
         return Response(
             {
                 "draw": int(request.GET.get("draw", 1)),
@@ -174,15 +183,8 @@ def get_tenders(request):
             },
             status=status.HTTP_200_OK,
         )
-
     except Exception as e:
-        return Response(
-            {
-                "success": False,
-                "error": str(e),
-            },
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
+        return Response({"success": False, "error": str(e),}, status=status.HTTP_500_INTERNAL_SERVER_ERROR,)
         
 @api_view(["GET"])
 def get_tender_detail(request, tender_id):
