@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.utils import timezone
+from ai.agents.router import build_raynder_graph
 from ai.models import TenderPQAnalysis
 from ai.utils.summary_export_views import build_tender_summary_excel
 from api_gateway.models import DocumentChunk, Tender
@@ -152,7 +153,206 @@ def conversation_detail(request, conversation_id):
         )
     })
 
+#this is the main view for sending messages to the AI and receiving answers. It handles user authentication, message validation, conversation retrieval, and interaction with the AnswerGenerationService. It also manages saving messages to the database and scheduling background tasks for RAG evaluation.
+#In this api the langGraph is not used, instead the AnswerGenerationService is used to generate answers based on the user's query and the conversation history. The service retrieves relevant information from the tender documents and generates a response, which is then saved as an assistant message in the conversation. The view also handles error cases and returns appropriate JSON responses to the client.
+# @require_http_methods(["POST"])
+# def send_message(request, conversation_id):
+#     if not request.user.is_authenticated:
+#         return JsonResponse(
+#             {"error": "Authentication required."},
+#             status=401,
+#         )
 
+#     body = _get_json_body(request)
+#     if body is None:
+#         return JsonResponse(
+#             {"error": "Invalid JSON body."},
+#             status=400,
+#         )
+
+#     content = body.get("content")
+#     if not isinstance(content, str) or not content.strip():
+#         return JsonResponse(
+#             {"error": "Message content is required."},
+#             status=400,
+#         )
+
+#     content = content.strip()
+#     if len(content) > 20000:
+#         return JsonResponse(
+#             {"error": "Message is too long (maximum 20,000 characters)."},
+#             status=400,
+#         )
+
+#     conversation = get_object_or_404(
+#         ChatConversation.objects.select_related("tender"),
+#         id=conversation_id,
+#         user=request.user,
+#     )
+
+#     if conversation.tender is None:
+#         return JsonResponse(
+#             {
+#                 "error": (
+#                     "This conversation is not linked to a specific tender. "
+#                     "Tender-specific RAG is available, but all-tenders chat "
+#                     "is not implemented yet."
+#                 )
+#             },
+#             status=400,
+#         )
+
+#     tender_id = conversation.tender.tender_id
+
+#     previous_messages = list(
+#         ChatMessage.objects.filter(
+#             conversation=conversation,
+#         ).order_by("-created_at")[:10]
+#     )
+#     previous_messages.reverse()
+
+#     conversation_history = [
+#         {"role": message.role, "content": message.content}
+#         for message in previous_messages
+#         if message.role in (
+#             ChatMessage.Role.USER,
+#             ChatMessage.Role.ASSISTANT,
+#         )
+#     ]
+
+#     # Save the user's message before calling the AI.
+#     with transaction.atomic():
+#         user_message = ChatMessage.objects.create(
+#             conversation=conversation,
+#             role=ChatMessage.Role.USER,
+#             content=content,
+#         )
+
+#         if conversation.title == "New chat":
+#             conversation.title = (
+#                 content[:197] + "..." if len(content) > 200 else content
+#             )[:200]
+
+#         conversation.updated_at = timezone.now()
+#         conversation.save(update_fields=["title", "updated_at"])
+
+#     try:
+#         result = AnswerGenerationService().answer(
+#             tender_id=tender_id,
+#             question=content,
+#             limit=5,
+#             conversation_history=conversation_history,
+#         )
+
+#         assistant_content = result["answer"]
+#         citations = result.get("citations", [])
+#         print("\n\n\n\n\n\n\n\n citations: ", citations,"\n\n\n\n\n\n\n\n")
+#         insufficient_evidence = result.get("insufficient_evidence", False)
+
+#         # Save the answer before scheduling background evaluation.
+#         with transaction.atomic():
+#             assistant_message = ChatMessage.objects.create(
+#                 conversation=conversation,
+#                 role=ChatMessage.Role.ASSISTANT,
+#                 content=assistant_content,
+#                 citations=citations,
+#                 metadata={
+#                     "insufficient_evidence": insufficient_evidence,
+#                     "tender_id": tender_id,
+#                     "ragas_evaluation": {"status": "queued"},
+#                 },
+#             )
+
+#             conversation.updated_at = timezone.now()
+#             conversation.save(update_fields=["updated_at"])
+
+#             # The callback runs after the outermost transaction commits.
+#             def enqueue_ragas():
+#                 try:
+#                     evaluate_live_rag_answer.delay(
+#                         assistant_message_id=str(assistant_message.id),
+#                         question=content,
+#                         answer=assistant_content,
+#                         retrieved_contexts=result.get(
+#                             "retrieved_contexts", []
+#                         ),
+#                     )
+#                 except Exception as exc:
+#                     logger.exception(
+#                         "Could not queue Ragas evaluation for message %s",
+#                         assistant_message.id,
+#                     )
+
+#                     # Update only the Ragas field while preserving other
+#                     # metadata keys. This uses a fresh database value.
+#                     try:
+#                         with transaction.atomic():
+#                             message = ChatMessage.objects.select_for_update().get(
+#                                 id=assistant_message.id
+#                             )
+#                             metadata = message.metadata or {}
+#                             metadata["ragas_evaluation"] = {
+#                                 "status": "failed",
+#                                 "error": type(exc).__name__,
+#                             }
+#                             message.metadata = metadata
+#                             message.save(update_fields=["metadata"])
+#                     except Exception:
+#                         logger.exception(
+#                             "Could not save Ragas enqueue failure for %s",
+#                             assistant_message.id,
+#                         )
+
+#             transaction.on_commit(enqueue_ragas)
+
+#         return JsonResponse(
+#             {
+#                 "message": {
+#                     "id": str(user_message.id),
+#                     "role": user_message.role,
+#                     "content": user_message.content,
+#                     "citations": user_message.citations,
+#                     "created_at": user_message.created_at.isoformat(),
+#                 },
+#                 "reply": {
+#                     "id": str(assistant_message.id),
+#                     "role": assistant_message.role,
+#                     "content": assistant_message.content,
+#                     "citations": assistant_message.citations,
+#                     "metadata": assistant_message.metadata,
+#                     "created_at": assistant_message.created_at.isoformat(),
+#                 },
+#                 "status": "answered",
+#             },
+#             status=201,
+#         )
+
+#     except Exception:
+#         logger.exception(
+#             "RAG answer generation failed for conversation %s",
+#             conversation_id,
+#         )
+
+#         return JsonResponse(
+#             {
+#                 "error": (
+#                     "Your message was saved, but the AI could not generate "
+#                     "an answer right now. Please try again."
+#                 ),
+#                 "status": "answer_generation_failed",
+#                 "message": {
+#                     "id": str(user_message.id),
+#                     "role": user_message.role,
+#                     "content": user_message.content,
+#                     "citations": user_message.citations,
+#                     "created_at": user_message.created_at.isoformat(),
+#                 },
+#             },
+#             status=502,
+#         )
+
+
+#this api function is built using LanGraph
 @require_http_methods(["POST"])
 def send_message(request, conversation_id):
     if not request.user.is_authenticated:
@@ -176,6 +376,7 @@ def send_message(request, conversation_id):
         )
 
     content = content.strip()
+
     if len(content) > 20000:
         return JsonResponse(
             {"error": "Message is too long (maximum 20,000 characters)."},
@@ -188,20 +389,16 @@ def send_message(request, conversation_id):
         user=request.user,
     )
 
-    if conversation.tender is None:
-        return JsonResponse(
-            {
-                "error": (
-                    "This conversation is not linked to a specific tender. "
-                    "Tender-specific RAG is available, but all-tenders chat "
-                    "is not implemented yet."
-                )
-            },
-            status=400,
-        )
+    # Both Specific Tender and General conversations are supported.
+    scope = conversation.scope
 
-    tender_id = conversation.tender.tender_id
+    tender_id = (
+        conversation.tender.tender_id
+        if conversation.tender_id
+        else None
+    )
 
+    # Load previous conversation history.
     previous_messages = list(
         ChatMessage.objects.filter(
             conversation=conversation,
@@ -210,7 +407,10 @@ def send_message(request, conversation_id):
     previous_messages.reverse()
 
     conversation_history = [
-        {"role": message.role, "content": message.content}
+        {
+            "role": message.role,
+            "content": message.content,
+        }
         for message in previous_messages
         if message.role in (
             ChatMessage.Role.USER,
@@ -218,7 +418,7 @@ def send_message(request, conversation_id):
         )
     ]
 
-    # Save the user's message before calling the AI.
+    # Save user message before invoking the graph.
     with transaction.atomic():
         user_message = ChatMessage.objects.create(
             conversation=conversation,
@@ -235,73 +435,159 @@ def send_message(request, conversation_id):
         conversation.save(update_fields=["title", "updated_at"])
 
     try:
-        result = AnswerGenerationService().answer(
-            tender_id=tender_id,
-            question=content,
-            limit=5,
-            conversation_history=conversation_history,
+        # Build and invoke the Raynder LangGraph.
+        graph = build_raynder_graph()
+
+        graph_state = {
+            "conversation_id": str(conversation.id),
+            "scope": scope,
+            "tender_id": tender_id,
+            "user_query": content,
+            "conversation_history": conversation_history,
+        }
+
+        graph_result = graph.invoke(graph_state)
+
+        # Extract specialist execution result.
+        intent = graph_result.get("intent", "unknown")
+        confidence = graph_result.get("intent_confidence", 0)
+        execution_result = graph_result.get("result") or {}
+        graph_error = graph_result.get("error")
+
+        citations = []
+        retrieved_contexts = []
+        insufficient_evidence = False
+
+        # RAG specialist returns the existing AnswerGenerationService result.
+        if intent == "tender_rag" and isinstance(execution_result, dict):
+            assistant_content = execution_result.get("answer")
+
+            citations = execution_result.get("citations", [])
+            retrieved_contexts = execution_result.get(
+                "retrieved_contexts", []
+            )
+            insufficient_evidence = execution_result.get(
+                "insufficient_evidence", False
+            )
+
+            if not assistant_content:
+                raise ValueError(
+                    "Tender RAG did not return an answer."
+                )
+
+        elif graph_error:
+            assistant_content = (
+                "I couldn't complete this request right now. "
+                "Please try again."
+            )
+
+        elif isinstance(execution_result, dict) and (
+            execution_result.get("status") == "routing_test"
+        ):
+            assistant_content = (
+                f"Your request was identified as '{intent}' and routed "
+                "successfully. The corresponding functionality is still "
+                "being connected."
+            )
+
+        elif isinstance(execution_result, dict) and execution_result.get(
+            "answer"
+        ):
+            assistant_content = execution_result["answer"]
+            citations = execution_result.get("citations", [])
+
+        elif isinstance(execution_result, str):
+            assistant_content = execution_result
+
+        else:
+            assistant_content = (
+                "Your request was processed, but the selected agent "
+                "did not return a response."
+            )
+
+        # Prepare assistant metadata.
+        assistant_metadata = {
+            "scope": scope,
+            "intent": intent,
+            "intent_confidence": confidence,
+            "insufficient_evidence": insufficient_evidence,
+        }
+
+        if tender_id is not None:
+            assistant_metadata["tender_id"] = tender_id
+
+        if graph_error:
+            assistant_metadata["execution_error"] = True
+
+        is_rag_response = (
+            intent == "tender_rag"
+            and isinstance(execution_result, dict)
+            and bool(execution_result.get("answer"))
         )
 
-        assistant_content = result["answer"]
-        citations = result.get("citations", [])
-        print("\n\n\n\n\n\n\n\n citations: ", citations,"\n\n\n\n\n\n\n\n")
-        insufficient_evidence = result.get("insufficient_evidence", False)
+        if is_rag_response:
+            assistant_metadata["ragas_evaluation"] = {
+                "status": "queued"
+            }
 
-        # Save the answer before scheduling background evaluation.
+        # Save assistant response.
         with transaction.atomic():
             assistant_message = ChatMessage.objects.create(
                 conversation=conversation,
                 role=ChatMessage.Role.ASSISTANT,
                 content=assistant_content,
                 citations=citations,
-                metadata={
-                    "insufficient_evidence": insufficient_evidence,
-                    "tender_id": tender_id,
-                    "ragas_evaluation": {"status": "queued"},
-                },
+                metadata=assistant_metadata,
             )
 
             conversation.updated_at = timezone.now()
             conversation.save(update_fields=["updated_at"])
 
-            # The callback runs after the outermost transaction commits.
-            def enqueue_ragas():
-                try:
-                    evaluate_live_rag_answer.delay(
-                        assistant_message_id=str(assistant_message.id),
-                        question=content,
-                        answer=assistant_content,
-                        retrieved_contexts=result.get(
-                            "retrieved_contexts", []
-                        ),
-                    )
-                except Exception as exc:
-                    logger.exception(
-                        "Could not queue Ragas evaluation for message %s",
-                        assistant_message.id,
-                    )
+            # Preserve the existing RAG evaluation workflow.
+            if is_rag_response:
 
-                    # Update only the Ragas field while preserving other
-                    # metadata keys. This uses a fresh database value.
+                def enqueue_ragas():
                     try:
-                        with transaction.atomic():
-                            message = ChatMessage.objects.select_for_update().get(
-                                id=assistant_message.id
-                            )
-                            metadata = message.metadata or {}
-                            metadata["ragas_evaluation"] = {
-                                "status": "failed",
-                                "error": type(exc).__name__,
-                            }
-                            message.metadata = metadata
-                            message.save(update_fields=["metadata"])
-                    except Exception:
+                        evaluate_live_rag_answer.delay(
+                            assistant_message_id=str(
+                                assistant_message.id
+                            ),
+                            question=content,
+                            answer=assistant_content,
+                            retrieved_contexts=retrieved_contexts,
+                        )
+
+                    except Exception as exc:
                         logger.exception(
-                            "Could not save Ragas enqueue failure for %s",
+                            "Could not queue Ragas evaluation for message %s",
                             assistant_message.id,
                         )
 
-            transaction.on_commit(enqueue_ragas)
+                        try:
+                            with transaction.atomic():
+                                message = (
+                                    ChatMessage.objects
+                                    .select_for_update()
+                                    .get(id=assistant_message.id)
+                                )
+
+                                metadata = message.metadata or {}
+                                metadata["ragas_evaluation"] = {
+                                    "status": "failed",
+                                    "error": type(exc).__name__,
+                                }
+
+                                message.metadata = metadata
+                                message.save(update_fields=["metadata"])
+
+                        except Exception:
+                            logger.exception(
+                                "Could not save Ragas enqueue failure "
+                                "for message %s",
+                                assistant_message.id,
+                            )
+
+                transaction.on_commit(enqueue_ragas)
 
         return JsonResponse(
             {
@@ -327,7 +613,7 @@ def send_message(request, conversation_id):
 
     except Exception:
         logger.exception(
-            "RAG answer generation failed for conversation %s",
+            "LangGraph execution failed for conversation %s",
             conversation_id,
         )
 

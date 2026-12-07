@@ -143,7 +143,7 @@
     const isTenderPage = Boolean(pageTenderId);
 
     if (scopeLabel) {
-      scopeLabel.textContent = scope === "tender" ? "Specific tender" : "All tenders";
+      scopeLabel.textContent = scope === "tender" ? "Specific tender" : "General";
     }
 
     if (scopeButton) {
@@ -167,7 +167,7 @@
 
     if (input) {
       if (scope === "all_tenders") {
-        input.placeholder = "All-tenders chat is not implemented yet…";
+        input.placeholder = "Ask anything about Raynder…";
       } else if (isTenderPage) {
         input.placeholder = "Ask about this tender's documents…";
       } else {
@@ -183,17 +183,23 @@
 
     if (welcomeDescription) {
       welcomeDescription.textContent = scope === "all_tenders"
-        ? "All-tenders answering is not connected yet. Open a tender to ask questions about its indexed documents."
+        ? "Ask questions across tenders, assignments, deadlines, and workflows."
         : isTenderPage
           ? `I can answer questions using the indexed documents for ${pageTenderTitleText || "this tender"}.`
           : "Open a Tender Details page to ask questions about that tender's indexed documents.";
     }
 
     if (send) {
-      send.disabled = sending
-        || !input?.value.trim()
-        || !(scope === "tender" && isTenderPage && String(selectedTenderId) === String(pageTenderId));
-    }
+  const canSend =
+    scope === "all_tenders"
+    || (
+      scope === "tender"
+      && isTenderPage
+      && String(selectedTenderId) === String(pageTenderId)
+    );
+
+  send.disabled = sending || !input?.value.trim() || !canSend;
+}
   }
 
   function openWidget(open) {
@@ -212,35 +218,40 @@
     return conversations;
   }
 
-  async function createConversation(tenderId) {
-    if (!tenderId) {
-      throw new Error("Open a Tender Details page before starting a tender-specific chat.");
-    }
-
-    const payload = {
-      title: "New chat",
-      scope: "tender",
-      tender_id: tenderId,
-    };
-
-    const data = await apiRequest(API_BASE, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-
-    if (!data.conversation) {
-      throw new Error("The server did not return the created conversation.");
-    }
-
-    const conversation = normalizeConversation(data.conversation);
-    conversations = conversations.filter((item) => item.id !== conversation.id);
-    conversations.unshift(conversation);
-    activeId = conversation.id;
-    selectedTenderId = tenderId;
-    scope = "tender";
-    render();
-    return conversation;
+async function createConversation(scopeType, tenderId = null) {
+  if (scopeType === "tender" && !tenderId) {
+    throw new Error("Open a Tender Details page before starting a tender-specific chat.");
   }
+
+  const payload = {
+    title: "New chat",
+    scope: scopeType,
+    tender_id: scopeType === "tender" ? tenderId : null,
+  };
+
+  const data = await apiRequest(API_BASE, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+  if (!data.conversation) {
+    throw new Error("The server did not return the created conversation.");
+  }
+
+  const conversation = normalizeConversation(data.conversation);
+
+  conversations = conversations.filter(
+    (item) => item.id !== conversation.id
+  );
+
+  conversations.unshift(conversation);
+  activeId = conversation.id;
+  selectedTenderId = conversation.tender_id;
+  scope = conversation.scope;
+
+  render();
+  return conversation;
+}
 
   function newChat() {
     if (sending) return;
@@ -383,11 +394,15 @@
     input.style.height = "auto";
     input.style.height = `${Math.min(input.scrollHeight, 105)}px`;
 
-    const canSend = scope === "tender"
-      && Boolean(pageTenderId)
-      && String(selectedTenderId) === String(pageTenderId);
+    const canSend =
+  scope === "all_tenders"
+  || (
+    scope === "tender"
+    && Boolean(pageTenderId)
+    && String(selectedTenderId) === String(pageTenderId)
+  );
 
-    send.disabled = sending || !input.value.trim() || !canSend;
+send.disabled = sending || !input.value.trim() || !canSend;
   }
 
   function render() {
@@ -397,87 +412,105 @@
     resize();
   }
 
-  async function sendMessage(raw) {
-    const content = String(raw || "").trim();
-    if (!content || sending) return;
+ async function sendMessage(raw) {
+  const content = String(raw || "").trim();
+  if (!content || sending) return;
 
-    if (scope === "all_tenders") {
-      notify("All-tenders chat is not implemented yet. Switch to Specific tender to ask document questions.");
-      return;
+  if (scope === "tender" && !pageTenderId) {
+    notify("Open a Tender Details page to use tender-specific chat.");
+    return;
+  }
+
+  if (
+    scope === "tender"
+    && String(selectedTenderId) !== String(pageTenderId)
+  ) {
+    activeId = null;
+    selectedTenderId = pageTenderId;
+  }
+
+  sending = true;
+  resize();
+
+  if (typing) typing.hidden = false;
+
+  try {
+    let conversation = active();
+
+    const needsNewConversation =
+      !conversation
+      || conversation.scope !== scope
+      || (
+        scope === "tender"
+        && String(conversation.tender_id) !== String(pageTenderId)
+      );
+
+    if (needsNewConversation) {
+      conversation = await createConversation(
+        scope,
+        scope === "tender" ? pageTenderId : null
+      );
     }
 
-    if (!pageTenderId) {
-      notify("Tender-specific AI chat is available only on a Tender Details page. Please open a tender first.");
-      return;
-    }
+    const conversationId = conversation.id;
 
-    if (String(selectedTenderId) !== String(pageTenderId)) {
-      // Do not accidentally send a historical conversation's question to another tender.
-      activeId = null;
-      selectedTenderId = pageTenderId;
-    }
-
-    sending = true;
-    resize();
-    if (typing) typing.hidden = false;
-
-    try {
-      let conversation = active();
-
-      // Never continue a conversation belonging to a different tender.
-      if (
-        !conversation
-        || conversation.scope !== "tender"
-        || String(conversation.tender_id) !== String(pageTenderId)
-      ) {
-        conversation = await createConversation(pageTenderId);
-      }
-
-      const conversationId = conversation.id;
-      const data = await apiRequest(`${API_BASE}${encodeURIComponent(conversationId)}/messages/`, {
+    const data = await apiRequest(
+      `${API_BASE}${encodeURIComponent(conversationId)}/messages/`,
+      {
         method: "POST",
         body: JSON.stringify({ content }),
-      });
+      }
+    );
 
-      const current = conversations.find((item) => item.id === conversationId);
+    const current = conversations.find(
+      (item) => item.id === conversationId
+    );
 
-      if (current) {
-        if (data.message && !current.messages.some((message) => message.id === data.message.id)) {
-          current.messages.push(normalizeMessage(data.message));
-        }
-
-        if (
-          data.reply
-          && typeof data.reply === "object"
-          && !current.messages.some((message) => message.id === data.reply.id)
-        ) {
-          current.messages.push(normalizeMessage(data.reply));
-        }
-
-        if (current.title === "New chat") {
-          current.title = content.length > 42 ? `${content.slice(0, 42).trim()}…` : content;
-        }
-
-        current.updatedAt = Date.now();
+    if (current) {
+      if (
+        data.message
+        && !current.messages.some((message) => message.id === data.message.id)
+      ) {
+        current.messages.push(normalizeMessage(data.message));
       }
 
-      if (input) input.value = "";
-      render();
-
-      await loadConversations();
-      await loadConversation(conversationId);
-
-      if (!data.reply) {
-        notify("Your message was saved, but no AI reply was returned.");
+      if (
+        data.reply
+        && typeof data.reply === "object"
+        && !current.messages.some((message) => message.id === data.reply.id)
+      ) {
+        current.messages.push(normalizeMessage(data.reply));
       }
-    } catch (error) {
-      notify(error.message || "Could not send your message.");
-    } finally {
-      if (typing) typing.hidden = true;
-      sending = false;
-      resize();
+
+      if (current.title === "New chat") {
+        current.title = content.length > 42
+          ? `${content.slice(0, 42).trim()}…`
+          : content;
+      }
+
+      current.updatedAt = Date.now();
     }
+
+    if (input) input.value = "";
+
+    render();
+
+    await loadConversations();
+    await loadConversation(conversationId);
+
+    if (!data.reply) {
+      notify("Your message was saved, but no AI reply was returned.");
+    }
+
+  } catch (error) {
+    notify(error.message || "Could not send your message.");
+  } finally {
+    if (typing) typing.hidden = true;
+
+    sending = false;
+    resize();
   }
+}
 
   function handleTenderLoaded(event) {
     const detail = event.detail || {};
@@ -628,7 +661,7 @@
     scope = scope === "tender" ? "all_tenders" : "tender";
 
     if (scope === "all_tenders") {
-      notify("All-tenders chat is not implemented yet. Switch back to Specific tender to ask document questions.");
+      notify("General mode selected.");
     } else if (!pageTenderId) {
       notify("Tender-specific AI chat is available only on a Tender Details page. Please open a tender first.");
     }

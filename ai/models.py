@@ -7,7 +7,7 @@ from django.db import models
 
 class ChatConversation(models.Model):
     class Scope(models.TextChoices):
-        ALL_TENDERS = "all_tenders", "All Tenders"
+        ALL_TENDERS = "all_tenders", "General"
         TENDER = "tender", "Specific Tender"
 
     id = models.UUIDField(
