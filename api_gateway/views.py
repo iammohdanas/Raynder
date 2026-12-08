@@ -3,6 +3,7 @@ import mimetypes
 from django.core.files.storage import default_storage
 from django.http import Http404, FileResponse
 from django.db.models.aggregates import Sum
+from django.urls import reverse
 from dotenv import load_dotenv
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -206,6 +207,7 @@ def get_tender_detail(request, tender_id):
 
         # Add documents to tender response
         data["documents"] = document_serializer.data
+        print("\n\n\n\n data ", data)
         try:
             my_tender = tender.my_tender
             data["my_tender"] = {
@@ -215,6 +217,52 @@ def get_tender_detail(request, tender_id):
                 "added_at": my_tender.added_at.isoformat(),
                 "updated_at": my_tender.updated_at.isoformat(),
             }
+            execution = TenderExecution.objects.filter(my_tender=my_tender).first()
+
+            if execution:
+                activities = (
+                    ExecutionActivity.objects
+                    .filter(
+                        execution=execution,
+                        activity_type="TASK_ATTACHMENT_ADDED",
+                        metadata__task_code="UPLOAD_CORRIGENDUM",
+                    )
+                    .select_related("performed_by")
+                    .order_by("-created_at")
+                )
+
+                corrigendums = []
+
+                for activity in activities:
+                    metadata = activity.metadata or {}
+                    attachment_id = metadata.get("attachment_id")
+
+                    if not attachment_id:
+                        continue
+
+                    corrigendums.append({
+                        "id": attachment_id,
+                        "task_id": str(activity.task_id),
+                        "filename": metadata.get("filename"),
+                        "file_size": metadata.get("file_size"),
+                        "uploaded_at": activity.created_at.isoformat(),
+                        "uploaded_by": (
+                            activity.performed_by.get_username()
+                            if activity.performed_by else None
+                        ),
+                        "download_url": request.build_absolute_uri(
+                            reverse(
+                                "download_execution_task_attachment",
+                                kwargs={
+                                    "my_tender_id": my_tender.id,
+                                    "task_id": activity.task_id,
+                                    "attachment_id": attachment_id,
+                                }
+                            )
+                        ),
+                    })
+
+                data["corrigendums"] = corrigendums
 
         except MyTender.DoesNotExist:
             data["my_tender"] = None

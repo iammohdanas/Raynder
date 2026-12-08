@@ -332,6 +332,7 @@ function populateTender(tender) {
     renderDocuments(tender.documents || []);
 
     renderExecutionWorkflow(tender.my_tender);
+    renderCorrigendums(tender.corrigendums || []);
 }
 
 
@@ -624,6 +625,144 @@ function renderDocuments(documents) {
     documents.forEach(function (doc) {
         createDocumentRow(doc, documentsList);
     });
+}
+
+
+function renderCorrigendums(corrigendums) {
+
+    const container = document.getElementById("corrigendumsList");
+    const countElement = document.getElementById("corrigendumCount");
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    const documents = Array.isArray(corrigendums) ? corrigendums : [];
+
+    if (countElement) {
+        countElement.textContent =
+            `${documents.length} ${documents.length === 1 ? "Document" : "Documents"}`;
+    }
+
+    if (!documents.length) {
+        container.innerHTML = `
+            <div class="text-center py-4 border rounded-3 bg-light">
+                <i class="fa-regular fa-folder-open fs-3 text-secondary mb-2"></i>
+                <div class="fw-semibold text-secondary">
+                    No corrigendum documents available
+                </div>
+                <div class="small text-muted mt-1">
+                    Uploaded amendments and corrigendums will appear here.
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    documents.forEach(function (doc) {
+
+        const row = document.createElement("div");
+
+        row.className = "border rounded-3 p-3";
+
+        row.style.cssText = `
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            background: #ffffff;
+            transition: all 0.2s ease;
+            flex-wrap: wrap;
+        `;
+
+        const filename = escapeHtml(doc.filename || "Corrigendum document");
+        const uploadedBy = escapeHtml(doc.uploaded_by || "Unknown");
+        const fileSize = formatFileSize(doc.file_size);
+
+        row.innerHTML = `
+            <div class="d-flex align-items-center gap-3"
+                 style="min-width: 0; flex: 1;">
+
+                <div style="
+                    width: 44px;
+                    height: 44px;
+                    min-width: 44px;
+                    border-radius: 10px;
+                    background: #fef2f2;
+                    border: 1px solid #fecaca;
+                    color: #dc2626;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-size: 1.25rem;
+                ">
+                    <i class="fa-solid fa-file-pdf"></i>
+                </div>
+
+                <div style="min-width: 0; flex: 1;">
+
+                    <div class="fw-semibold text-dark text-truncate"
+                         title="${filename}">
+                        ${filename}
+                    </div>
+
+                    <div class="small text-secondary mt-1">
+                        <span>
+                            <i class="fa-regular fa-clock me-1"></i>
+                            ${formatDateTime(doc.uploaded_at)}
+                        </span>
+
+                        <span class="mx-2">•</span>
+
+                        <span>
+                            <i class="fa-solid fa-user me-1"></i>
+                            ${uploadedBy}
+                        </span>
+
+                        <span class="mx-2">•</span>
+
+                        <span>${fileSize}</span>
+                    </div>
+
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+
+                <a href="${escapeHtml(doc.download_url || "#")}"
+                   class="btn btn-sm btn-outline-primary"
+                   ${doc.download_url ? "" : "aria-disabled='true' tabindex='-1'"}
+                   ${doc.download_url ? "" : "style='pointer-events:none;opacity:.5;'"}
+                   download>
+                    <i class="fa-solid fa-download me-1"></i>
+                    Download
+                </a>
+
+            </div>
+        `;
+
+        container.appendChild(row);
+    });
+}
+
+
+function formatFileSize(bytes) {
+
+    const size = Number(bytes);
+
+    if (!Number.isFinite(size) || size <= 0) {
+        return "Size unavailable";
+    }
+
+    if (size < 1024) {
+        return `${size} B`;
+    }
+
+    if (size < 1024 * 1024) {
+        return `${(size / 1024).toFixed(1)} KB`;
+    }
+
+    return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
 document.addEventListener("click", async function (event) {
     const deleteButton = event.target.closest(".delete-document-btn");
