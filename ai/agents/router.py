@@ -32,27 +32,33 @@ def route_by_intent(state: RaynderChatState):
     )
 
 
-def build_raynder_graph():
+
+def build_raynder_graph(scope="all_tenders"):
 
     graph = StateGraph(RaynderChatState)
 
-    # Register nodes
+    # Specific Tender mode: RAG only
+    if scope == "tender":
+
+        graph.add_node("tender_rag", tender_rag_node)
+        graph.add_edge(START, "tender_rag")
+        graph.add_edge("tender_rag", END)
+
+        return graph.compile()
+
+    # General mode: Intent classification and routing
     graph.add_node("classify_intent", classify_intent_node)
 
     graph.add_node("tender_rag", tender_rag_node)
     graph.add_node("tender_summary", tender_summary_node)
     graph.add_node("pq_analysis", pq_analysis_node)
     graph.add_node("full_analysis", full_analysis_node)
-
     graph.add_node("general_query", general_query_node)
     graph.add_node("workflow_query", workflow_query_node)
-
     graph.add_node("unknown", unknown_node)
 
-    # Entry point
     graph.add_edge(START, "classify_intent")
 
-    # Conditional routing
     graph.add_conditional_edges(
         "classify_intent",
         route_by_intent,
@@ -67,15 +73,15 @@ def build_raynder_graph():
         },
     )
 
-    # Connect execution nodes to END
-    graph.add_edge("tender_rag", END)
-    graph.add_edge("tender_summary", END)
-    graph.add_edge("pq_analysis", END)
-    graph.add_edge("full_analysis", END)
-
-    graph.add_edge("general_query", END)
-    graph.add_edge("workflow_query", END)
-
-    graph.add_edge("unknown", END)
+    for node in [
+        "tender_rag",
+        "tender_summary",
+        "pq_analysis",
+        "full_analysis",
+        "general_query",
+        "workflow_query",
+        "unknown",
+    ]:
+        graph.add_edge(node, END)
 
     return graph.compile()

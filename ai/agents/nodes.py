@@ -2,6 +2,7 @@
 from ai.agents.intent_classifier import IntentClassifier
 from ai.services.documents.answer_generation_service import (AnswerGenerationService,)
 from ai.services.chat.general_query_service import (GeneralQueryService,)
+from ai.agents.workflow.agent import get_workflow_agent
 
 def classify_intent_node(state):
 
@@ -102,15 +103,33 @@ def general_query_node(state):
     }
 
 
+
 def workflow_query_node(state):
 
-    return {
-        "result": {
-            "status": "routing_test",
-            "executed_node": "workflow_query_node",
-            "intent": state["intent"],
+    try:
+        agent = get_workflow_agent()
+
+        result = agent.invoke(
+            query=state["user_query"],
+            tender_id=state.get("tender_id"),
+            scope=state.get("scope", "all_tenders"),
+            conversation_history=state.get(
+                "conversation_history", []
+            ),
+        )
+
+        return {
+            "result": result,
+            "error": None,
         }
-    }
+
+    except Exception as exc:
+
+        return {
+            "result": None,
+            "error": str(exc),
+        }
+
 
 
 def unknown_node(state):

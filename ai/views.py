@@ -436,7 +436,7 @@ def send_message(request, conversation_id):
 
     try:
         # Build and invoke the Raynder LangGraph.
-        graph = build_raynder_graph()
+        graph = build_raynder_graph(scope=scope)
 
         graph_state = {
             "conversation_id": str(conversation.id),
@@ -449,8 +449,13 @@ def send_message(request, conversation_id):
         graph_result = graph.invoke(graph_state)
 
         # Extract specialist execution result.
-        intent = graph_result.get("intent", "unknown")
-        confidence = graph_result.get("intent_confidence", 0)
+        if scope == "tender":
+            intent = "tender_rag"
+            confidence = 1.0
+        else:
+            intent = graph_result.get("intent", "unknown")
+            confidence = graph_result.get("intent_confidence", 0)
+
         execution_result = graph_result.get("result") or {}
         graph_error = graph_result.get("error")
 
