@@ -1,4 +1,4 @@
-
+# This is the currently used file for tender summary generation as it generates the summary in current format. The previous version is in ai/services/summary/tender_summary_service.py
 import json
 import logging
 import re

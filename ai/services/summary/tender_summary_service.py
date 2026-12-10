@@ -1,3 +1,5 @@
+#this file is no longer used, but keeping it for reference. The new implementation is in ai/services/summary/tender_summary_service_new.py
+
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import logging
