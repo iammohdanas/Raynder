@@ -41,7 +41,7 @@ class GeneralQueryService:
         "MAX",
         "LOWER",
         "UPPER",
-        "COALESCE",
+        "COALESCE", "LIMIT", "GROUP BY", "ORDER BY", "DISTINCT", "IN", "BETWEEN", 
         "CAST", "AND", "OR", "NOT", "LIKE", "IS", "DATE", "DATETIME", "TIMESTAMP", "NOW", "CURRENT_DATE", "CURRENT_TIMESTAMP",
     }
 
