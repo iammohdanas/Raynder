@@ -3,7 +3,7 @@ import uuid
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-
+from api_gateway.models import TenderDocument
 from api_gateway.models import (
     MyTender,
     TenderExecution,
@@ -1158,7 +1158,19 @@ def add_task_attachment(
         storage_path,
         uploaded_file,
     )
-
+    # Register corrigendum in TenderDocument at upload time.
+    # Actual extraction, chunking and indexing will happen separately.
+    if task_code == "UPLOAD_CORRIGENDUM":
+        tender_document, created = TenderDocument.objects.get_or_create(
+            tender=execution.my_tender.tender,
+            attachment_id=attachment_id,
+            defaults={
+                "file": saved_path,
+                "original_filename": original_name,
+                "document_type": TenderDocument.DocumentType.CORRIGENDUM,
+            },
+        )
+        
     attachment_data = {
         "id": attachment_id,
         "original_filename": original_name,

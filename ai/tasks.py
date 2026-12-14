@@ -9,7 +9,7 @@ from ai.services.documents.answer_generation_service import (AnswerGenerationSer
 from ai.models import ChatMessage
 from ai.services.evaluation.ragas_evaluation_service import (RagasEvaluationService,)
 from celery import shared_task
-from api_gateway.models import Tender
+from api_gateway.models import Tender, TenderDocument
 from ai.services.documents.document_pipeline_service import (DocumentPipelineService,)
 import re, os
 from ai.services.qualification.pq_analysis_service import PQAnalysisService
@@ -19,6 +19,7 @@ from ai.models import TenderPQAnalysis
 from ai.services.summary.tender_summary_service_new import (
     TenderSummaryService,
 )
+from ai.services.documents.corrigendum_review_service import (CorrigendumReviewService,)
 from ai.services.summary.summary_keywords import SUMMARY_KEYWORDS
 
 def normalize(text):
@@ -433,6 +434,43 @@ def run_document_pipeline(tender_id):
     result = DocumentPipelineService.run(tender)
 
     return result
+
+
+
+@shared_task
+def run_corrigendum_document_pipeline(tender_id):
+
+    tender = Tender.objects.get(tender_id=tender_id)
+
+    documents = TenderDocument.objects.filter(
+        tender=tender,
+        document_type=TenderDocument.DocumentType.CORRIGENDUM
+    )
+
+    pipeline_result = None
+
+    if documents.exists():
+
+        document_ids = list(
+            documents.values_list("id", flat=True)
+        )
+
+        pipeline_result = DocumentPipelineService.run(
+            tender=tender,
+            document_ids=document_ids,
+            document_type=TenderDocument.DocumentType.CORRIGENDUM,
+        )
+
+    # Run review regardless of whether new documents were found.
+    review_result = CorrigendumReviewService().review_tender(tender)
+
+    return {
+        "success": True,
+        "tender_id": tender_id,
+        "documents_found": documents.count(),
+        "pipeline": pipeline_result,
+        "review": review_result,
+    }
 
 
 

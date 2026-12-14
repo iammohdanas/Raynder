@@ -204,6 +204,145 @@
             transform: rotate(360deg);
         }
     }
+
+    .premium-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  /* Base Premium Button Styling */
+  .btn-premium {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 7px 14px;
+    font-size: 0.8125rem; /* 13px - sleek & compact */
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    text-decoration: none;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.22s cubic-bezier(0.25, 0.8, 0.25, 1);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  }
+
+  .btn-premium i {
+    font-size: 0.85rem;
+    transition: transform 0.22s ease;
+  }
+
+  /* Hover & Active Micro-interactions */
+  .btn-premium:hover {
+    transform: translateY(-1.5px);
+  }
+
+  .btn-premium:hover i {
+    transform: scale(1.1);
+  }
+
+  .btn-premium:active {
+    transform: translateY(0) scale(0.98);
+  }
+
+  /* Primary Hero Action: Generate Summary (Refined Emerald Gradient) */
+  .btn-premium-emerald {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: #ffffff;
+    border-color: #059669;
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.22);
+  }
+  .btn-premium-emerald:hover {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+  }
+
+  /* Secondary Action: Review Corrigendum (Soft Amber Tint) */
+  .btn-premium-amber {
+    background-color: #fffbeb;
+    color: #b45309;
+    border-color: #fde68a;
+  }
+  .btn-premium-amber:hover {
+    background-color: #fef3c7;
+    color: #92400e;
+    border-color: #fcd34d;
+    box-shadow: 0 4px 10px rgba(245, 158, 11, 0.14);
+  }
+
+  /* Secondary Action: Evaluate RAG (Soft Indigo Tint) */
+  .btn-premium-indigo {
+    background-color: #eef2ff;
+    color: #4338ca;
+    border-color: #c7d2fe;
+  }
+  .btn-premium-indigo:hover {
+    background-color: #e0e7ff;
+    color: #3730a3;
+    border-color: #a5b4fc;
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.14);
+  }
+
+  /* Secondary Action: AI Analysis (Clean Slate / Glass Outline) */
+  .btn-premium-slate {
+    background-color: #ffffff;
+    color: #334155;
+    border-color: #cbd5e1;
+  }
+  .btn-premium-slate:hover {
+    background-color: #f8fafc;
+    color: #0f172a;
+    border-color: #94a3b8;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+  }
+
+  /* Subtle Divider */
+  .toolbar-divider {
+    width: 1px;
+    height: 20px;
+    background-color: #e2e8f0;
+    margin: 0 2px;
+  }
+
+  /* Modern Status Pills */
+  .premium-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-radius: 9999px;
+    letter-spacing: 0.01em;
+    transition: all 0.2s ease;
+  }
+
+  .pill-source {
+    background-color: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+  }
+
+  .pill-doc {
+    background-color: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+  }
+
+  /* Subtle pulsing indicator dot for Docs Available */
+  .pulse-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+  }
 </style>
 
 <div class="dashboard-container pb-5 px-3 px-md-4">
@@ -238,32 +377,42 @@
                 <i class="fa-solid fa-arrow-left"></i>
                 <span>Back to Pipeline</span>
             </a>
-
-            <div class="d-flex align-items-center gap-2">
-                <button type="button" id="generateSummaryBtn" class="btn btn-success">
-                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i>
+            <div class="premium-toolbar">
+                <!-- Primary CTA -->
+                <button type="button" id="generateSummaryBtn" class="btn-premium btn-premium-emerald">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
                     <span>Generate Summary</span>
                 </button>
-                <button type="button" id="runRagEvaluationBtn" class="btn btn-primary">
-                    <i class="fa-solid fa-flask me-1"></i>
+
+                <!-- Secondary Actions -->
+                <button type="button" id="reviewCorrigendumBtn" class="btn-premium btn-premium-amber">
+                    <i class="fa-solid fa-file-circle-check"></i>
+                    <span>Review Corrigendum</span>
+                </button>
+
+                <button type="button" id="runRagEvaluationBtn" class="btn-premium btn-premium-indigo">
+                    <i class="fa-solid fa-flask"></i>
                     <span>Evaluate RAG</span>
                 </button>
 
-
-                <a href="{% url 'pq_analysis_page' tender_id=tender_id %}" class="btn btn-outline-primary">
-                    <i class="fa-solid fa-chart-pie me-1"></i>
+                <a href="{% url 'pq_analysis_page' tender_id=tender_id %}" class="btn-premium btn-premium-slate">
+                    <i class="fa-solid fa-chart-pie"></i>
                     <span>AI Analysis</span>
                 </a>
 
+                <!-- Visual Separator -->
+                <div class="toolbar-divider"></div>
 
-                <span class="status-pill badge-source">
+                <!-- Status Badges -->
+                <span class="premium-pill pill-source">
                     <i class="fa-solid fa-database"></i>
                     <span id="source">—</span>
                 </span>
 
-                <span id="documentBadge" class="status-pill badge-doc-available" style="display: none;">
+                <span id="documentBadge" class="premium-pill pill-doc" style="display: none;">
+                    <span class="pulse-dot"></span>
                     <i class="fa-solid fa-file-lines"></i>
-                    Docs Available
+                    <span>Docs Available</span>
                 </span>
             </div>
         </div>
@@ -555,6 +704,42 @@
                 </div>
             </div>
         </div>
+
+
+        <!-- Corrigendum Summary Panel -->
+        <div id="corrigendumSummaryPanel" class="detail-card p-4 mb-4" hidden>
+
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+                <div>
+                    <h5 class="fw-bold mb-1">
+                        <i class="fa-solid fa-file-circle-exclamation text-warning me-2"></i>
+                        Corrigendum Summary
+                    </h5>
+                    <p class="text-secondary small mb-0">
+                        Changes and amendments identified from uploaded corrigendum documents.
+                    </p>
+                </div>
+
+                <span id="corrigendumSummaryStatus" class="status-pill badge-source">
+                    Not processed
+                </span>
+            </div>
+
+            <div id="corrigendumSummaryContent" hidden>
+                <div id="corrigendumSummarySections" class="d-flex flex-column gap-4"></div>
+
+                <div class="small text-secondary mt-3">
+                    Last processed: <span id="corrigendumSummaryGeneratedAt">—</span>
+                </div>
+            </div>
+
+            <div id="corrigendumSummaryEmpty" class="text-center text-secondary py-3" hidden>
+                <i class="fa-regular fa-file-lines fs-3 mb-2"></i>
+                <p class="small mb-0">No corrigendum changes identified yet.</p>
+            </div>
+        </div>
+        <!-- End Corrigendum Summary Panel -->
+
 
         <!-- Tender AI Summary Panel -->
         <div id="tenderSummaryPanel" class="detail-card p-4 mb-4" hidden>

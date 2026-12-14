@@ -16,6 +16,8 @@ import logging
 from ai.services.documents.answer_generation_service import (
     AnswerGenerationService,
 )
+from rest_framework.response import Response
+from rest_framework.decorators import api_view
 from ai.services.evaluation.ragas_evaluation_service import (RagasEvaluationService)
 import json
 from ai.services.chat.answer_memory_service import AnswerMemoryService
@@ -28,8 +30,9 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET
 from api_gateway.models import Tender
 from ai.models import EvaluationRun
-from ai.tasks import run_document_pipeline, run_rag_evaluation,evaluate_live_rag_answer, run_pq_analysis, run_tender_summary
-
+from ai.tasks import run_document_pipeline, run_rag_evaluation,evaluate_live_rag_answer, run_pq_analysis, run_tender_summary, run_corrigendum_document_pipeline
+from rest_framework import status
+from rest_framework.decorators import api_view
 logger = logging.getLogger(__name__)
 
 def _conversation_to_dict(conversation, include_messages=False):
@@ -1173,6 +1176,35 @@ def get_tender_summary(request, tender_id):
         "found": bool(tender.ai_summary),
     })
 
+@require_http_methods(["GET"])
+def get_corrigendum_summary(request, tender_id):
+    """Retrieve the latest saved corrigendum summary."""
+
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"error": "Authentication required."},
+            status=401,
+        )
+
+    tender = Tender.objects.filter(pk=tender_id).first()
+
+    if tender is None:
+        return JsonResponse(
+            {"error": "Tender not found."},
+            status=404,
+        )
+
+    summary = tender.corrigendum_summary or {}
+
+    return JsonResponse({
+        "success": True,
+        "tender_id": tender.tender_id,
+        "title": tender.title,
+        "summary": summary,
+        "generated_at": summary.get("generated_at"),
+        "found": bool(summary.get("items")),
+    })
+
 
 @require_GET
 def download_tender_summary_excel(request, tender_id):
@@ -1217,3 +1249,32 @@ def download_tender_summary_excel(request, tender_id):
             {"error": "Unable to generate Excel file."},
             status=500,
         )
+
+@api_view(["POST"])
+def process_corrigendum_documents(request, tender_id):
+
+    try:
+        tender = Tender.objects.get(tender_id=tender_id)
+
+        celery_task = run_corrigendum_document_pipeline.delay(tender.tender_id)
+
+        return Response({
+            "success": True,
+            "message": "Corrigendum review started.",
+            "data": {
+                "tender_id": tender.tender_id,
+                "celery_task_id": celery_task.id,
+            }
+        }, status=status.HTTP_202_ACCEPTED)
+
+    except Tender.DoesNotExist:
+        return Response({
+            "success": False,
+            "error": "Tender not found."
+        }, status=status.HTTP_404_NOT_FOUND)
+
+    except Exception as exc:
+        return Response({
+            "success": False,
+            "error": str(exc)
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

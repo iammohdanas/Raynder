@@ -29,6 +29,8 @@ class Tender(models.Model):
     description_url = models.URLField(blank=True, null=True)
     original_source = models.URLField(blank=True, null=True)
     document_available = models.BooleanField(default=False)
+    corrigendum_summary = models.JSONField(default=dict, blank=True,)
+    corrigendum_summary_meta = models.JSONField(default=dict,blank=True,)
     raw_data = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -94,6 +96,10 @@ class TenderPriority(models.Model):
 
 
 class TenderDocument(models.Model):
+    class DocumentType(models.TextChoices):
+        TENDER = "TENDER", "Original Tender Document"
+        CORRIGENDUM = "CORRIGENDUM", "Corrigendum"
+
     tender = models.ForeignKey(Tender, on_delete=models.CASCADE, related_name="documents",)
     file = models.FileField(
         upload_to=tender_document_upload_path
@@ -102,9 +108,11 @@ class TenderDocument(models.Model):
         max_length=255,
         blank=True,
     )
+    document_type = models.CharField(max_length=20, choices=DocumentType.choices, default=DocumentType.TENDER, db_index=True)
     uploaded_at = models.DateTimeField(
         auto_now_add=True
     )
+    attachment_id = models.CharField(max_length=64, null=True,blank=True, db_index=True,)
 
     def __str__(self):
         return f"{self.tender.tender_id} - {self.original_filename}"

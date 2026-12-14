@@ -207,7 +207,6 @@ def get_tender_detail(request, tender_id):
 
         # Add documents to tender response
         data["documents"] = document_serializer.data
-        print("\n\n\n\n data ", data)
         try:
             my_tender = tender.my_tender
             data["my_tender"] = {

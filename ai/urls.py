@@ -27,4 +27,6 @@ urlpatterns = [
     path("tenders/<int:tender_id>/pq-analysis/latest/", views.get_latest_pq_analysis, name="get_latest_pq_analysis",),
     path("tenders/<int:tender_id>/generate-summary/", views.start_tender_summary, name="start_tender_summary",),
     path("tenders/<int:tender_id>/summary/", views.get_tender_summary, name="get_tender_summary",),
+    path("tenders/<str:tender_id>/corrigendums/process/", views.process_corrigendum_documents, name="process-corrigendum-documents"),
+    path("tenders/<int:tender_id>/corrigendum-summary/", views.get_corrigendum_summary, name="get_corrigendum_summary",),
 ]

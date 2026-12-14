@@ -1,45 +1,73 @@
-#the final pipeline service that will be used to process the documents, storing chunks into DB and converting them into embeddings and storing it into vector DB
-#this will be final service which will be working as an api so that whenever the documents is uploaded it will be processed and stored into vector DB for future use
-#It will make chatbot functional, and help to inntegrate the other features as well
-
 
 from ai.services.documents.document_processor import (
     DocumentProcessingService,
 )
 from ai.services.documents.vector_index_service import VectorIndexService
 
+from api_gateway.models import TenderDocument
+
 
 class DocumentPipelineService:
 
     @classmethod
-    def run(cls, tender):
+    def run(cls, tender, document_ids=None, document_type=TenderDocument.DocumentType.TENDER,):
+
+        if document_type not in TenderDocument.DocumentType.values:
+            raise ValueError(
+                f"Unsupported document type: {document_type}"
+            )
+
         results = []
 
-        # Step 1: Extract and create chunks for documents
-        # that do not already have chunks.
-        for document in tender.documents.all():
+        documents = tender.documents.filter(
+            document_type=document_type
+        ).order_by("id")
+
+        if document_ids is not None:
+            documents = documents.filter(id__in=document_ids)
+
+        documents = list(documents)
+
+        for document in documents:
 
             if document.chunks.exists():
                 results.append({
                     "document_id": document.id,
+                    "document_type": document.document_type,
                     "status": "skipped",
                     "reason": "Chunks already exist",
                 })
                 continue
 
-            result = DocumentProcessingService.process(document)
+            try:
+                result = DocumentProcessingService.process(document)
 
-            results.append({
-                "document_id": document.id,
-                "status": "processed",
-                **result,
-            })
+                results.append({
+                    "document_id": document.id,
+                    "document_type": document.document_type,
+                    "status": "processed",
+                    **result,
+                })
 
-        # Step 2: Index chunks in Qdrant
-        indexing_result = VectorIndexService().index_tender(tender)
+            except Exception as exc:
+                results.append({
+                    "document_id": document.id,
+                    "document_type": document.document_type,
+                    "status": "failed",
+                    "error": str(exc),
+                })
+
+        indexing_result = None
+
+        # Index only when there are documents in this execution.
+        if documents:
+            indexing_result = VectorIndexService(
+                document_type=document_type
+            ).index_tender(tender)
 
         return {
             "tender_id": tender.tender_id,
+            "document_type": document_type,
             "documents": results,
             "indexing": indexing_result,
         }

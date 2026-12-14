@@ -1,4 +1,6 @@
 
+let currentMyTenderId = null;
+let currentCorrigendumAttachmentIds = [];
 
 document.addEventListener("DOMContentLoaded", async function () {
     const pathParts = window.location.pathname.split("/").filter(Boolean);
@@ -295,6 +297,10 @@ function createDocumentRow(doc, container) {
 }
 
 function populateTender(tender) {
+
+    currentMyTenderId = tender.tender_id || null;
+    console.log("Populating tender details:",  tender.tender_id);
+    console.log("Current My Tender ID:", currentMyTenderId);
     setText("title", tender.title || "Untitled Tender");
     setText("source", tender.source || "TenderTiger");
     setText("tenderId", tender.tender_id || "—");
@@ -333,6 +339,7 @@ function populateTender(tender) {
 
     renderExecutionWorkflow(tender.my_tender);
     renderCorrigendums(tender.corrigendums || []);
+    
 }
 
 
@@ -638,6 +645,10 @@ function renderCorrigendums(corrigendums) {
     container.replaceChildren();
 
     const documents = Array.isArray(corrigendums) ? corrigendums : [];
+
+    currentCorrigendumAttachmentIds = documents
+        .map(doc => doc.attachment_id)
+        .filter(id => id !== null && id !== undefined);
 
     if (countElement) {
         countElement.textContent =
@@ -1487,3 +1498,123 @@ async function pollDocumentPipeline(taskId) {
 
     checkStatus();
 }
+
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const button = document.getElementById("reviewCorrigendumBtn");
+
+    if (!button) return;
+
+    let processing = false;
+    const originalButtonHTML = button.innerHTML;
+
+    button.addEventListener("click", startCorrigendumReview);
+
+    async function startCorrigendumReview() {
+
+        if (processing) return;
+
+        const tenderId = document.getElementById("tenderId")?.textContent.trim();
+
+        if (!tenderId || tenderId === "—") {
+            alert("Tender ID not found.");
+            return;
+        }
+
+        if (!confirm("Start reviewing the corrigendum documents?")) return;
+
+        processing = true;
+        button.disabled = true;
+
+        button.innerHTML = `
+            <span class="spinner-border spinner-border-sm me-1"></span>
+            Starting Review...
+        `;
+
+        try {
+
+            const response = await fetch(
+                `/api/ai/tenders/${encodeURIComponent(tenderId)}/corrigendums/process/`,
+                {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Accept": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken")
+                    }
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(result.error || "Unable to start corrigendum review.");
+            }
+
+            const taskId = result.data?.celery_task_id;
+
+            if (!taskId) {
+                throw new Error("Processing task ID was not returned.");
+            }
+
+            button.innerHTML = `
+                <i class="fa-solid fa-spinner fa-spin me-1"></i>
+                Reviewing...
+            `;
+
+            await pollCorrigendumReview(taskId);
+
+        } catch (error) {
+
+            console.error("Corrigendum review error:", error);
+            alert(error.message || "Corrigendum review failed.");
+
+            button.disabled = false;
+            button.innerHTML = originalButtonHTML;
+
+        } finally {
+            processing = false;
+        }
+    }
+
+    async function pollCorrigendumReview(taskId) {
+
+        const statusUrl = `/api/ai/tasks/${encodeURIComponent(taskId)}/status/`;
+
+        while (true) {
+
+            const response = await fetch(statusUrl, {
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Unable to retrieve review status.");
+            }
+
+            if (data.status === "SUCCESS") {
+                button.innerHTML = `
+                    <i class="fa-solid fa-check me-1"></i>
+                    Review Completed
+                `;
+
+                window.location.reload();
+                return;
+            }
+
+            if (data.status === "FAILURE") {
+                throw new Error(data.error || "Corrigendum review task failed.");
+            }
+
+            button.innerHTML = `
+                <i class="fa-solid fa-spinner fa-spin me-1"></i>
+                Reviewing Corrigendum...
+            `;
+
+            await new Promise(resolve => setTimeout(resolve, 3000));
+        }
+    }
+});

@@ -25,6 +25,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Load an existing summary whenever the page opens.
     loadExistingSummary();
+    loadExistingCorrigendumSummary();
 
     async function generateSummary() {
         if (polling) return;
@@ -88,6 +89,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+
     async function loadExistingSummary() {
         panel.hidden = false;
 
@@ -143,6 +145,182 @@ document.addEventListener("DOMContentLoaded", function () {
             showError(error.message || "Unable to load summary.");
         }
     }
+
+
+    async function loadExistingCorrigendumSummary() {
+        const panel = $("corrigendumSummaryPanel");
+        const content = $("corrigendumSummaryContent");
+        const empty = $("corrigendumSummaryEmpty");
+
+        if (!panel || !content || !empty) return;
+
+        try {
+            const response = await fetch(
+                `${API_BASE}/corrigendum-summary/`,
+                {
+                    method: "GET",
+                    credentials: "same-origin",
+                    headers: {
+                        "Accept": "application/json",
+                    },
+                }
+            );
+
+            const data = await readJson(response);
+
+            if (!response.ok) {
+                throw new Error(
+                    data.error || "Could not retrieve corrigendum summary."
+                );
+            }
+
+            panel.hidden = false;
+
+            if (!data.found || !data.summary?.items?.length) {
+                content.hidden = true;
+                empty.hidden = false;
+                $("corrigendumSummaryStatus").textContent = "No changes found";
+                return;
+            }
+
+            renderCorrigendumSummary(
+                data.summary,
+                data.generated_at
+            );
+
+        } catch (error) {
+            console.error("Corrigendum summary loading error:", error);
+            panel.hidden = true;
+        }
+    }
+
+
+    function renderCorrigendumSummary(summary, generatedAt) {
+        const panel = $("corrigendumSummaryPanel");
+        const content = $("corrigendumSummaryContent");
+        const empty = $("corrigendumSummaryEmpty");
+        const container = $("corrigendumSummarySections");
+
+        panel.hidden = false;
+        content.hidden = false;
+        empty.hidden = true;
+
+        container.replaceChildren();
+
+        const items = summary.items || [];
+
+        $("corrigendumSummaryStatus").textContent =
+            `${items.length} Updated Sections`;
+
+        items.forEach(item => {
+            const section = document.createElement("details");
+            section.className = "summary-accordion";
+
+            // Header
+            const header = document.createElement("summary");
+
+            const headerContent = document.createElement("div");
+            headerContent.className = "summary-accordion-header";
+
+            const heading = document.createElement("div");
+            heading.className = "summary-accordion-title";
+            heading.textContent = `${item.sr_no}. ${item.heading}`;
+
+            const rightContent = document.createElement("div");
+            rightContent.className =
+                "d-flex align-items-center gap-2 flex-shrink-0";
+
+            const status = document.createElement("span");
+            status.className = "badge rounded-pill " + ({
+                changed: "bg-warning text-dark",
+                conflicting: "bg-danger",
+                unclear: "bg-secondary"
+            }[item.status] || "bg-secondary");
+
+            status.textContent = (item.status || "unclear").replace("_", " ");
+
+            const chevron = document.createElement("i");
+            chevron.className =
+                "fa-solid fa-chevron-down summary-accordion-chevron";
+
+            rightContent.append(status, chevron);
+            headerContent.append(heading, rightContent);
+
+            const oneLiner = document.createElement("div");
+            oneLiner.className = "summary-one-liner";
+            oneLiner.textContent =
+                item.change_description || "Amendment identified.";
+
+            header.append(headerContent, oneLiner);
+
+            // Expandable content
+            const body = document.createElement("div");
+            body.className = "summary-accordion-body";
+
+            function addValueBlock(label, value) {
+                const wrapper = document.createElement("div");
+                wrapper.className = "mb-3";
+
+                const title = document.createElement("div");
+                title.className = "summary-detail-label";
+                title.textContent = label;
+
+                const text = document.createElement("div");
+                text.className = "summary-detail-text";
+                text.textContent = value || "Not available.";
+
+                wrapper.append(title, text);
+                body.appendChild(wrapper);
+            }
+
+            addValueBlock("Original Value", item.original_value);
+            addValueBlock("Amended Value", item.amended_value);
+            addValueBlock("Change Description", item.change_description);
+
+            // Source evidence
+            const evidenceSection = document.createElement("div");
+            evidenceSection.className = "mt-4 pt-3 border-top";
+
+            const evidenceTitle = document.createElement("div");
+            evidenceTitle.className = "summary-detail-label";
+            evidenceTitle.textContent = "Source Evidence";
+
+            evidenceSection.appendChild(evidenceTitle);
+
+            (item.evidence || []).forEach(evidence => {
+                const card = document.createElement("div");
+                card.className = "summary-citation-card";
+
+                const source = document.createElement("div");
+                source.className = "summary-citation-source";
+
+                const page = evidence.page != null
+                    ? ` | Page ${evidence.page}`
+                    : "";
+
+                source.textContent =
+                    `${evidence.document || "Corrigendum"}${page}`;
+
+                const quote = document.createElement("div");
+                quote.className = "summary-citation-quote";
+                quote.textContent = evidence.quote
+                    ? `"${evidence.quote}"`
+                    : "No quotation available.";
+
+                card.append(source, quote);
+                evidenceSection.appendChild(card);
+            });
+
+            body.appendChild(evidenceSection);
+
+            section.append(header, body);
+            container.appendChild(section);
+        });
+
+        $("corrigendumSummaryGeneratedAt").textContent =
+            generatedAt ? formatDateTime(generatedAt) : "—";
+    }
+
 
     async function pollSummary(generation) {
         while (polling && generation === pollGeneration) {
