@@ -12,20 +12,25 @@ import time
 
 
 class AllTenderSyncService:
+    ENABLE_TENDERTIGER_SYNC = False
     def sync(self):
-        tenders=[]
-        start_time=time.perf_counter()
+        tenders = []
+        start_time = time.perf_counter()
 
-        tendertiger=fetch_tendertiger_tenders()
-        print(f"TenderTiger tenders: {len(tendertiger['tenders'])}")
-        print(f"time taken: {time.perf_counter()-start_time}")
-        tenders.extend(tendertiger["tenders"])
+        if self.ENABLE_TENDERTIGER_SYNC:
+            tendertiger = fetch_tendertiger_tenders()
+            print(f"TenderTiger tenders: {len(tendertiger['tenders'])}")
+            tenders.extend(tendertiger["tenders"])
+        else:
+            print("TenderTiger sync is disabled.")
 
         print("Fetching AI Discovery tenders...")
-        ai_start=time.perf_counter()
-        ai=fetch_ai_tenders()
+        ai_start = time.perf_counter()
+
+        ai = fetch_ai_tenders()
         print(f"AI Discovery tenders: {len(ai['tenders'])}")
-        print(f"time taken: {time.perf_counter()-ai_start}")
+        print(f"Time taken: {time.perf_counter() - ai_start}")
+
         tenders.extend(ai["tenders"])
 
         return self.process(tenders)
