@@ -296,6 +296,334 @@ function createDocumentRow(doc, container) {
     container.appendChild(row);
 }
 
+/* =========================================================
+   AI DISCOVERED DOCUMENTS
+========================================================= */
+
+function renderDiscoveredDocuments(documents = [], importedUrls = []) {
+    const section = document.getElementById("discoveredDocumentsSection");
+    const container = document.getElementById("discoveredDocumentsList");
+    const count = document.getElementById("discoveredDocumentsCount");
+
+    if (!section || !container) return;
+
+    const items = Array.isArray(documents) ? documents : [];
+    const imported = new Set(
+        Array.isArray(importedUrls) ? importedUrls : []
+    );
+
+    container.replaceChildren();
+
+    section.style.display = items.length ? "block" : "none";
+
+    if (count) {
+        count.textContent = `${items.length} ${items.length === 1 ? "item" : "items"}`;
+    }
+
+    if (!items.length) return;
+
+    items.forEach((doc) => {
+        const documentUrl = doc?.document_url || "";
+        if (!documentUrl) return;
+
+        const fileName = doc.document_name || "Untitled document";
+        const format = String(doc.file_format || "").trim().toLowerCase();
+        const extension = getUrlExtension(documentUrl);
+
+        // HTML/source pages are viewable, but not importable as files.
+        const isSourcePage =
+            ["html", "htm", "webpage", "web page"].includes(format) ||
+            (!format && !extension);
+
+        const isImported = imported.has(documentUrl);
+
+        const fileMeta = getFileTypeDetails(
+            format && !isSourcePage ? `document.${format}` :
+            extension ? `document.${extension}` : "document"
+        );
+
+        const row = document.createElement("div");
+        row.className = "vault-document-row";
+
+        // Document identity
+        const main = document.createElement("div");
+        main.className = "vault-document-main";
+
+        const icon = document.createElement("div");
+        icon.className = "vault-file-icon";
+        icon.style.setProperty("--file-color", isSourcePage ? "#9a6700" : fileMeta.color);
+        icon.style.setProperty("--file-bg", isSourcePage ? "#fff9e9" : fileMeta.bg);
+        icon.style.setProperty("--file-border", isSourcePage ? "#f4dfad" : fileMeta.border);
+
+        const iconElement = document.createElement("i");
+        iconElement.className = `fa-solid ${isSourcePage ? "fa-globe" : fileMeta.icon}`;
+        icon.appendChild(iconElement);
+
+        const info = document.createElement("div");
+        info.className = "vault-document-info";
+
+        const name = document.createElement("div");
+        name.className = "vault-document-name";
+        name.textContent = fileName;
+        name.title = fileName;
+
+        const meta = document.createElement("div");
+        meta.className = "vault-document-meta";
+
+        const type = document.createElement("span");
+        type.className = "vault-file-type";
+        type.textContent = isSourcePage
+            ? "SOURCE PAGE"
+            : (format || extension || "FILE").toUpperCase();
+
+        meta.appendChild(type);
+
+        if (doc.document_type) {
+            const category = document.createElement("span");
+            category.textContent = doc.document_type;
+            meta.appendChild(category);
+        }
+
+        if (doc.source_page_url) {
+            const source = document.createElement("span");
+            source.innerHTML = '<i class="fa-solid fa-link"></i>';
+            source.title = "Discovered from source page";
+            meta.appendChild(source);
+        }
+
+        info.append(name, meta);
+        main.append(icon, info);
+
+        // Actions
+        const actions = document.createElement("div");
+        actions.className = "vault-actions";
+
+        const viewButton = document.createElement("a");
+        viewButton.className = "vault-action-btn";
+        viewButton.href = documentUrl;
+        viewButton.target = "_blank";
+        viewButton.rel = "noopener noreferrer";
+        viewButton.innerHTML = '<i class="fa-regular fa-eye"></i><span>View</span>';
+        viewButton.title = "Open original source";
+
+        actions.appendChild(viewButton);
+
+        if (isSourcePage) {
+            const badge = document.createElement("span");
+            badge.className = "vault-source-badge";
+            badge.textContent = "Source page";
+            actions.appendChild(badge);
+        } else if (isImported) {
+            const badge = document.createElement("span");
+            badge.className = "vault-uploaded-badge";
+            badge.innerHTML = '<i class="fa-solid fa-check-circle"></i> Uploaded';
+            actions.appendChild(badge);
+        } else if (canUpload) {
+            const importButton = document.createElement("button");
+            importButton.type = "button";
+            importButton.className = "vault-action-btn vault-import-btn";
+            importButton.innerHTML =
+                '<i class="fa-solid fa-cloud-arrow-down"></i><span>Import to Raynder</span>';
+
+            importButton.addEventListener("click", () => {
+                importDiscoveredDocument(documentUrl, importButton);
+            });
+
+            actions.appendChild(importButton);
+        }
+
+        row.append(main, actions);
+        container.appendChild(row);
+    });
+
+    if (!container.children.length) {
+        container.innerHTML = `
+            <div class="vault-empty-state">
+                <div class="vault-empty-icon">
+                    <i class="fa-regular fa-file-circle-question"></i>
+                </div>
+                <div class="vault-empty-title">No usable document links</div>
+                <div class="vault-empty-text">
+                    No valid document URLs were returned by AI discovery.
+                </div>
+            </div>
+        `;
+    }
+}
+
+
+function getUrlExtension(url) {
+    try {
+        const pathname = new URL(url, window.location.origin).pathname;
+        const match = pathname.match(/\.([a-z0-9]+)$/i);
+        return match ? match[1].toLowerCase() : "";
+    } catch {
+        return "";
+    }
+}
+
+
+/* =========================================================
+   IMPORT DISCOVERED DOCUMENT
+========================================================= */
+
+async function importDiscoveredDocument(documentUrl, button) {
+    const pathParts = window.location.pathname.split("/").filter(Boolean);
+    const tenderId = pathParts[pathParts.length - 1];
+
+    if (!tenderId || !documentUrl) {
+        alert("Invalid tender or document URL.");
+        return;
+    }
+
+    const originalContent = button.innerHTML;
+
+    try {
+        button.disabled = true;
+        button.innerHTML = `
+            <span class="spinner-border spinner-border-sm"></span>
+            <span>Importing...</span>
+        `;
+
+        const response = await fetch(
+            `/api/tenders/${tenderId}/documents/import-discovered/`,
+            {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken")
+                },
+                body: JSON.stringify({
+                    document_url: documentUrl
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || "Unable to import document.");
+        }
+
+        // Refresh tender data so uploaded and discovered states stay in sync.
+        const tenderResponse = await fetch(`/api/tenders/${tenderId}/`, {
+            method: "GET",
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+        });
+
+        const tenderResult = await tenderResponse.json();
+
+        if (!tenderResponse.ok || !tenderResult.success) {
+            throw new Error(
+                "Document imported, but the tender view could not be refreshed."
+            );
+        }
+
+        populateTender(tenderResult.data);
+
+        alert(result.message || "Document imported successfully.");
+
+    } catch (error) {
+        console.error("Discovered document import error:", error);
+        alert(error.message || "Unable to import document.");
+
+        button.disabled = false;
+        button.innerHTML = originalContent;
+    }
+}
+
+
+async function importDiscoveredDocument(documentUrl, button) {
+
+    if (!documentUrl) {
+        alert("Document URL is missing.");
+        return;
+    }
+
+    const pathParts = window.location.pathname
+        .split("/")
+        .filter(Boolean);
+
+    const tenderId = pathParts[pathParts.length - 1];
+
+    if (!tenderId) {
+        alert("Invalid tender ID.");
+        return;
+    }
+
+    const originalContent = button.innerHTML;
+
+    try {
+
+        button.disabled = true;
+
+        button.innerHTML = `
+            <span class="spinner-border spinner-border-sm me-1"></span>
+            Importing...
+        `;
+
+        const response = await fetch(
+            `/api/tenders/${encodeURIComponent(tenderId)}/documents/import-discovered/`,
+            {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken")
+                },
+                body: JSON.stringify({
+                    document_url: documentUrl
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(
+                result.error || "Unable to import document."
+            );
+        }
+
+        // Refresh tender details to update uploaded and discovered lists.
+        const tenderResponse = await fetch(
+            `/api/tenders/${encodeURIComponent(tenderId)}/`,
+            {
+                method: "GET",
+                credentials: "same-origin",
+                headers: {
+                    "Accept": "application/json"
+                }
+            }
+        );
+
+        const tenderResult = await tenderResponse.json();
+
+        if (!tenderResponse.ok || !tenderResult.success) {
+            throw new Error(
+                tenderResult.error ||
+                "Document imported, but tender details could not be refreshed."
+            );
+        }
+
+        populateTender(tenderResult.data);
+
+        alert(result.message || "Document imported successfully.");
+
+    } catch (error) {
+
+        console.error("Discovered document import error:", error);
+
+        alert(error.message || "Unable to import document.");
+
+        button.disabled = false;
+        button.innerHTML = originalContent;
+    }
+}
+
 function populateTender(tender) {
 
     currentMyTenderId = tender.tender_id || null;
@@ -336,6 +664,7 @@ function populateTender(tender) {
     setupLink("originalSource", tender.original_source);
 
     renderDocuments(tender.documents || []);
+    renderDiscoveredDocuments( tender.raw_data?.tender_documents || [], tender.raw_data?.imported_document_urls || []);
 
     renderExecutionWorkflow(tender.my_tender);
     renderCorrigendums(tender.corrigendums || []);

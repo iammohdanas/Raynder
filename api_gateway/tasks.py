@@ -24,6 +24,6 @@ def process_source_results(results):
 
 def sync_all_sources():
     return chord([
-        sync_tendertiger.s(),
+        # sync_tendertiger.s(),
         sync_ai_discovery.s(),
     ])(process_source_results.s())

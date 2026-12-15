@@ -61,6 +61,18 @@ from authenticator.permissions import (get_employee_profile, is_system_admin,is_
 from authenticator.permissions import ( get_reporting_tree_profiles, is_system_admin, is_approved_employee, can_assign_to_employee,)
 from django.db.models import OuterRef, Subquery
 from ai.models import TenderPQAnalysis
+import ipaddress
+import mimetypes
+import re
+import socket
+from pathlib import Path
+from urllib.parse import urlparse, urljoin, unquote
+import requests
+from django.core.files.base import ContentFile
+from django.db import transaction
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from rest_framework import status
 
 @api_view(["POST"])
 def sync_tenders(request):
@@ -2974,3 +2986,337 @@ def get_execution_tasks(request):
         import logging
         logging.getLogger(__name__).exception("Failed to retrieve execution tasks (scope=%s).", scope)
         return Response({"success": False, "error": "Unable to retrieve tasks."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+MAX_DOCUMENT_SIZE = 25 * 1024 * 1024  # 25 MB
+
+ALLOWED_EXTENSIONS = {
+    ".pdf", ".doc", ".docx",
+    ".xls", ".xlsx", ".csv",
+    ".ppt", ".pptx",
+    ".zip", ".rar", ".7z",
+    ".rtf", ".txt",
+}
+
+
+def validate_external_url(url):
+    """
+    Validate external URLs to prevent SSRF.
+    """
+
+    try:
+        parsed = urlparse(url)
+
+        if parsed.scheme not in ("http", "https"):
+            return False
+
+        if not parsed.hostname:
+            return False
+
+        if parsed.username or parsed.password:
+            return False
+
+        if parsed.port and parsed.port not in (80, 443):
+            return False
+
+        addresses = socket.getaddrinfo(
+            parsed.hostname,
+            parsed.port or (443 if parsed.scheme == "https" else 80),
+        )
+
+        for address in addresses:
+            ip = ipaddress.ip_address(address[4][0])
+
+            if not ip.is_global:
+                return False
+
+        return True
+
+    except Exception:
+        return False
+
+
+def download_discovered_document(url):
+    """
+    Download a document while validating redirects and file size.
+    """
+
+    current_url = url
+
+    for _ in range(5):
+
+        if not validate_external_url(current_url):
+            raise ValueError("Invalid or unsafe document URL.")
+
+        response = requests.get(
+            current_url,
+            stream=True,
+            timeout=(10, 30),
+            allow_redirects=False,
+            headers={
+                "User-Agent": "Raynder Document Importer/1.0"
+            },
+        )
+
+        if response.is_redirect or response.is_permanent_redirect:
+            location = response.headers.get("Location")
+            response.close()
+
+            if not location:
+                raise ValueError("Invalid redirect URL.")
+
+            current_url = urljoin(current_url, location)
+            continue
+
+        if response.status_code != 200:
+            response.close()
+            raise ValueError(
+                f"Document source returned HTTP {response.status_code}."
+            )
+
+        content_type = (
+            response.headers.get("Content-Type", "")
+            .split(";")[0]
+            .lower()
+        )
+
+        if content_type in (
+            "text/html",
+            "application/xhtml+xml",
+        ):
+            response.close()
+            raise ValueError(
+                "The source URL points to a webpage, not a document."
+            )
+
+        content_length = response.headers.get("Content-Length")
+
+        if content_length and int(content_length) > MAX_DOCUMENT_SIZE:
+            response.close()
+            raise ValueError("Document exceeds the 25 MB limit.")
+
+        content = bytearray()
+
+        try:
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+
+                if not chunk:
+                    continue
+
+                content.extend(chunk)
+
+                if len(content) > MAX_DOCUMENT_SIZE:
+                    raise ValueError("Document exceeds the 25 MB limit.")
+
+        finally:
+            response.close()
+
+        if not content:
+            raise ValueError("Downloaded document is empty.")
+
+        return bytes(content), content_type
+
+    raise ValueError("Too many document redirects.")
+
+
+@api_view(["POST"])
+def import_discovered_document(request, tender_id):
+
+    try:
+        tender = get_object_or_404(Tender, id=tender_id)
+
+        document_url = request.data.get("document_url")
+
+        if not document_url:
+            return Response(
+                {
+                    "success": False,
+                    "error": "Document URL is required.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_data = tender.raw_data or {}
+
+        discovered_documents = raw_data.get(
+            "tender_documents", []
+        )
+
+        # Verify that this URL belongs to this tender.
+        discovered_document = next(
+            (
+                doc for doc in discovered_documents
+                if doc.get("document_url") == document_url
+            ),
+            None,
+        )
+
+        if not discovered_document:
+            return Response(
+                {
+                    "success": False,
+                    "error": "Document URL was not found in this tender's discovered documents.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        imported_urls = raw_data.get(
+            "imported_document_urls", []
+        )
+
+        if document_url in imported_urls:
+            return Response(
+                {
+                    "success": False,
+                    "error": "This document has already been imported.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        # Determine filename from discovered metadata.
+                
+        filename = (
+            discovered_document.get("document_name")
+            or Path(urlparse(document_url).path).name
+            or "tender_document"
+        )
+
+        filename = unquote(filename)
+        filename = Path(filename).name
+        filename = re.sub(r'[^\w.\- ]', '_', filename)
+
+        # Determine extension from filename first, then AI-discovered format
+        extension = Path(filename).suffix.lower()
+
+        if not extension:
+            file_format = str(
+                discovered_document.get("file_format") or ""
+            ).strip().lower()
+
+            format_extensions = {
+                "pdf": ".pdf",
+                "doc": ".doc",
+                "docx": ".docx",
+                "xls": ".xls",
+                "xlsx": ".xlsx",
+                "csv": ".csv",
+                "ppt": ".ppt",
+                "pptx": ".pptx",
+                "zip": ".zip",
+                "rar": ".rar",
+                "7z": ".7z",
+                "rtf": ".rtf",
+                "txt": ".txt",
+            }
+
+            extension = format_extensions.get(file_format, "")
+
+            if extension:
+                filename = f"{filename}{extension}"
+
+        if extension not in ALLOWED_EXTENSIONS:
+            return Response(
+                {
+                    "success": False,
+                    "error": f"Unsupported document format: {extension or 'unknown'}",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+
+        # Download the actual file.
+        file_content, content_type = download_discovered_document(
+            document_url
+        )
+
+        # Reject HTML disguised with a document extension.
+        if (
+            file_content.lstrip().lower().startswith(
+                (b"<!doctype html", b"<html")
+            )
+            or content_type in ("text/html", "application/xhtml+xml")
+        ):
+            raise ValueError(
+                "The URL returned a webpage instead of a document."
+            )
+
+        with transaction.atomic():
+
+            # Recheck duplicates before creating the document.
+            imported_urls = raw_data.get(
+                "imported_document_urls", []
+            )
+
+            if document_url in imported_urls:
+                return Response(
+                    {
+                        "success": False,
+                        "error": "This document has already been imported.",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            tender_document = TenderDocument.objects.create(
+                tender=tender,
+                file=ContentFile(
+                    file_content,
+                    name=filename,
+                ),
+                original_filename=filename,
+                document_type=TenderDocument.DocumentType.TENDER,
+            )
+
+            imported_urls.append(document_url)
+
+            raw_data["imported_document_urls"] = imported_urls
+            tender.raw_data = raw_data
+            tender.document_available = True
+
+            tender.save(
+                update_fields=[
+                    "raw_data",
+                    "document_available",
+                    "updated_at",
+                ]
+            )
+
+        serializer = TenderDocumentSerializer(
+            tender_document,
+            context={"request": request},
+        )
+
+        return Response(
+            {
+                "success": True,
+                "message": "Document imported successfully.",
+                "document": serializer.data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    except ValueError as e:
+        return Response(
+            {
+                "success": False,
+                "error": str(e),
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    except requests.RequestException:
+        return Response(
+            {
+                "success": False,
+                "error": "Unable to download the document from its source.",
+            },
+            status=status.HTTP_502_BAD_GATEWAY,
+        )
+
+    except Exception as e:
+        return Response(
+            {
+                "success": False,
+                "error": str(e),
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )

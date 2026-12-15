@@ -47,7 +47,6 @@ class AllTenderSyncService:
         for tender_data in tenders:
             source=tender_data.get("source")
             source_tender_id=tender_data.get("source_tender_id")
-
             existing_tender=Tender.objects.filter(
                 source=source,
                 source_tender_id=source_tender_id,

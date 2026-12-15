@@ -3,6 +3,38 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class TenderDocumentLink(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_name: Optional[str] = None
+    document_url: str
+    document_type: Optional[str] = None
+    file_format: Optional[str] = None
+    source_page_url: Optional[str] = None
+
+
+class TenderLifecycleEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_type: str
+    event_date: Optional[str] = None
+    summary: Optional[str] = None
+
+    # Result / award information
+    winning_bidder: Optional[str] = None
+    awarded_capacity_mw: Optional[float] = None
+    discovered_tariff: Optional[str] = None
+    levelised_transmission_charge: Optional[str] = None
+    spv_name: Optional[str] = None
+
+    # Deadline changes
+    previous_closing_date: Optional[str] = None
+    revised_closing_date: Optional[str] = None
+
+    source_url: Optional[str] = None
+    source_type: Optional[str] = None
+
+
 class TenderRawData(BaseModel):
     """
     Additional source-specific tender information.
@@ -81,6 +113,29 @@ class TenderRawData(BaseModel):
     land_requirement: Optional[str] = None
     connectivity_requirement: Optional[str] = None
 
+     # ---------------------------------------------------------
+    # Opportunity classification
+    # ---------------------------------------------------------
+
+    opportunity_type: Optional[str] = None
+    opportunity_stage: Optional[str] = None
+
+    # ---------------------------------------------------------
+    # Multiple tender documents
+    # ---------------------------------------------------------
+
+    tender_documents: list[TenderDocumentLink] = Field(
+        default_factory=list
+    )
+
+    # ---------------------------------------------------------
+    # Procurement lifecycle
+    # ---------------------------------------------------------
+
+    lifecycle_events: list[TenderLifecycleEvent] = Field(
+        default_factory=list
+    )
+
     # Additional source information
     scope_of_work: Optional[str] = None
     corrigendum_information: Optional[str] = None
@@ -96,6 +151,7 @@ class TenderEvidence(BaseModel):
     value: str
     source_url: Optional[str] = None
     source_type: Optional[str] = None
+
 
 
 class DiscoveredTender(BaseModel):
@@ -169,6 +225,7 @@ class DiscoveredTender(BaseModel):
     evidence: list[TenderEvidence] = Field(
         default_factory=list
     )
+
 
     # ---------------------------------------------------------
     # Additional source-specific information

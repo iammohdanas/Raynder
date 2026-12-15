@@ -206,143 +206,148 @@
     }
 
     .premium-toolbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
 
-  /* Base Premium Button Styling */
-  .btn-premium {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 7px 14px;
-    font-size: 0.8125rem; /* 13px - sleek & compact */
-    font-weight: 500;
-    letter-spacing: 0.01em;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    text-decoration: none;
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-    transition: all 0.22s cubic-bezier(0.25, 0.8, 0.25, 1);
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
-  }
+    /* Base Premium Button Styling */
+    .btn-premium {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 7px 14px;
+        font-size: 0.8125rem;
+        /* 13px - sleek & compact */
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        text-decoration: none;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.22s cubic-bezier(0.25, 0.8, 0.25, 1);
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    }
 
-  .btn-premium i {
-    font-size: 0.85rem;
-    transition: transform 0.22s ease;
-  }
+    .btn-premium i {
+        font-size: 0.85rem;
+        transition: transform 0.22s ease;
+    }
 
-  /* Hover & Active Micro-interactions */
-  .btn-premium:hover {
-    transform: translateY(-1.5px);
-  }
+    /* Hover & Active Micro-interactions */
+    .btn-premium:hover {
+        transform: translateY(-1.5px);
+    }
 
-  .btn-premium:hover i {
-    transform: scale(1.1);
-  }
+    .btn-premium:hover i {
+        transform: scale(1.1);
+    }
 
-  .btn-premium:active {
-    transform: translateY(0) scale(0.98);
-  }
+    .btn-premium:active {
+        transform: translateY(0) scale(0.98);
+    }
 
-  /* Primary Hero Action: Generate Summary (Refined Emerald Gradient) */
-  .btn-premium-emerald {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    color: #ffffff;
-    border-color: #059669;
-    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.22);
-  }
-  .btn-premium-emerald:hover {
-    background: linear-gradient(135deg, #059669 0%, #047857 100%);
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
-  }
+    /* Primary Hero Action: Generate Summary (Refined Emerald Gradient) */
+    .btn-premium-emerald {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        border-color: #059669;
+        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.22);
+    }
 
-  /* Secondary Action: Review Corrigendum (Soft Amber Tint) */
-  .btn-premium-amber {
-    background-color: #fffbeb;
-    color: #b45309;
-    border-color: #fde68a;
-  }
-  .btn-premium-amber:hover {
-    background-color: #fef3c7;
-    color: #92400e;
-    border-color: #fcd34d;
-    box-shadow: 0 4px 10px rgba(245, 158, 11, 0.14);
-  }
+    .btn-premium-emerald:hover {
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+    }
 
-  /* Secondary Action: Evaluate RAG (Soft Indigo Tint) */
-  .btn-premium-indigo {
-    background-color: #eef2ff;
-    color: #4338ca;
-    border-color: #c7d2fe;
-  }
-  .btn-premium-indigo:hover {
-    background-color: #e0e7ff;
-    color: #3730a3;
-    border-color: #a5b4fc;
-    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.14);
-  }
+    /* Secondary Action: Review Corrigendum (Soft Amber Tint) */
+    .btn-premium-amber {
+        background-color: #fffbeb;
+        color: #b45309;
+        border-color: #fde68a;
+    }
 
-  /* Secondary Action: AI Analysis (Clean Slate / Glass Outline) */
-  .btn-premium-slate {
-    background-color: #ffffff;
-    color: #334155;
-    border-color: #cbd5e1;
-  }
-  .btn-premium-slate:hover {
-    background-color: #f8fafc;
-    color: #0f172a;
-    border-color: #94a3b8;
-    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
-  }
+    .btn-premium-amber:hover {
+        background-color: #fef3c7;
+        color: #92400e;
+        border-color: #fcd34d;
+        box-shadow: 0 4px 10px rgba(245, 158, 11, 0.14);
+    }
 
-  /* Subtle Divider */
-  .toolbar-divider {
-    width: 1px;
-    height: 20px;
-    background-color: #e2e8f0;
-    margin: 0 2px;
-  }
+    /* Secondary Action: Evaluate RAG (Soft Indigo Tint) */
+    .btn-premium-indigo {
+        background-color: #eef2ff;
+        color: #4338ca;
+        border-color: #c7d2fe;
+    }
 
-  /* Modern Status Pills */
-  .premium-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 11px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    border-radius: 9999px;
-    letter-spacing: 0.01em;
-    transition: all 0.2s ease;
-  }
+    .btn-premium-indigo:hover {
+        background-color: #e0e7ff;
+        color: #3730a3;
+        border-color: #a5b4fc;
+        box-shadow: 0 4px 10px rgba(79, 70, 229, 0.14);
+    }
 
-  .pill-source {
-    background-color: #f1f5f9;
-    color: #475569;
-    border: 1px solid #e2e8f0;
-  }
+    /* Secondary Action: AI Analysis (Clean Slate / Glass Outline) */
+    .btn-premium-slate {
+        background-color: #ffffff;
+        color: #334155;
+        border-color: #cbd5e1;
+    }
 
-  .pill-doc {
-    background-color: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
-  }
+    .btn-premium-slate:hover {
+        background-color: #f8fafc;
+        color: #0f172a;
+        border-color: #94a3b8;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+    }
 
-  /* Subtle pulsing indicator dot for Docs Available */
-  .pulse-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background-color: #10b981;
-    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
-  }
+    /* Subtle Divider */
+    .toolbar-divider {
+        width: 1px;
+        height: 20px;
+        background-color: #e2e8f0;
+        margin: 0 2px;
+    }
+
+    /* Modern Status Pills */
+    .premium-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        font-size: 0.75rem;
+        font-weight: 500;
+        border-radius: 9999px;
+        letter-spacing: 0.01em;
+        transition: all 0.2s ease;
+    }
+
+    .pill-source {
+        background-color: #f1f5f9;
+        color: #475569;
+        border: 1px solid #e2e8f0;
+    }
+
+    .pill-doc {
+        background-color: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+    }
+
+    /* Subtle pulsing indicator dot for Docs Available */
+    .pulse-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background-color: #10b981;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+    }
 </style>
 
 <div class="dashboard-container pb-5 px-3 px-md-4">
@@ -803,28 +808,27 @@
 
 
 
-        <!-- ======================= UPGRADED DOCUMENT SECTION ======================= -->
+
+        <!-- ======================= TENDER DOCUMENTATION VAULT ======================= -->
         <div class="detail-card mb-4" id="documentsSection"
             style="padding: 1.75rem; border-radius: 18px; border: 1px solid #e2e8f0; background: #ffffff; box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);">
 
-            <!-- Section Header Bar -->
+            <!-- Original Vault Header -->
             <div
-                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 12px;">
+                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem; flex-wrap:wrap; gap:12px;">
 
-                <div style="display: flex; align-items: center; gap: 12px;">
-
+                <div style="display:flex; align-items:center; gap:12px;">
                     <div
-                        style="width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 1rem; box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.1);">
+                        style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:1rem;box-shadow:inset 0 0 0 1px rgba(37,99,235,0.1);">
                         <i class="fa-solid fa-folder-closed"></i>
                     </div>
 
                     <div>
                         <div
-                            style="font-size: 1.05rem; font-weight: 700; color: #0f172a; letter-spacing: -0.015em; line-height: 1.2;">
+                            style="font-size:1.05rem;font-weight:700;color:#0f172a;letter-spacing:-0.015em;line-height:1.2;">
                             Tender Documentation Vault
                         </div>
-
-                        <div style="font-size: 0.75rem; color: #64748b; font-weight: 500;">
+                        <div style="font-size:0.75rem;color:#64748b;font-weight:500;">
                             {% if can_upload %}
                             Manage, preview, and archive official bidding attachments
                             {% else %}
@@ -834,56 +838,113 @@
                     </div>
                 </div>
 
-
-                <!-- Upload Button - Only Admin / Manager -->
                 {% if can_upload %}
                 <button type="button" id="uploadDocumentsBtn"
-                    style="display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #ffffff; border: none; padding: 8px 18px; border-radius: 10px; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); cursor: pointer; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);"
-                    onmouseover="this.style.transform='translateY(-1px)'; this.style.boxShadow='0 6px 16px rgba(37, 99, 235, 0.35)';"
-                    onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 12px rgba(37, 99, 235, 0.25)';"
-                    onmousedown="this.style.transform='scale(0.98)';">
+                    style="display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%);color:#fff;border:none;padding:8px 18px;border-radius:10px;font-size:0.8125rem;font-weight:600;letter-spacing:0.01em;box-shadow:0 4px 12px rgba(37,99,235,0.25);cursor:pointer;transition:all 0.2s ease;"
+                    onmouseover="this.style.transform='translateY(-1px)';this.style.boxShadow='0 6px 16px rgba(37,99,235,0.35)';"
+                    onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 4px 12px rgba(37,99,235,0.25)';">
 
-                    <i class="fa-solid fa-cloud-arrow-up" style="font-size: 0.95rem;"></i>
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
                     <span>Upload Attachment</span>
                 </button>
                 {% endif %}
-
             </div>
-            <div id="documentPipelineStatus" style="display: none;">
-                <div id="pipelineStatusText" class="small mb-2"></div>
 
-                <div class="progress" style="height: 8px;">
+            <!-- Original Pipeline Status -->
+            <div id="documentPipelineStatus" style="display:none;">
+                <div id="pipelineStatusText" class="small mb-2"></div>
+                <div class="progress" style="height:8px;">
                     <div id="pipelineProgressBar" class="progress-bar progress-bar-striped progress-bar-animated"
-                        style="width: 100%;">
+                        style="width:100%;">
                     </div>
                 </div>
             </div>
 
-            <!-- Hidden file input - Only Admin / Manager -->
             {% if can_upload %}
-            <input type="file" id="documentInput" multiple hidden> <br>
-            <button type="button" id="runDocumentPipelineBtn" style="display: inline-flex; align-items: center; gap: 8px;
-                    background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-                    color: #ffffff; border: none; padding: 8px 18px;
-                    border-radius: 10px; font-size: 0.8125rem;
-                    font-weight: 600; cursor: pointer;
-                    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.2);
-                    transition: all 0.2s ease;">
-                <i class="fa-solid fa-gears"></i>
-                <span>Run Document Pipeline</span>
-            </button>
+            <!-- Original File Input -->
+            <input type="file" id="documentInput" multiple hidden>
+
+            <!-- Original Pipeline Button -->
+            <div style="margin-bottom:18px;">
+                <button type="button" id="runDocumentPipelineBtn"
+                    style="display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,#0f766e 0%,#0d9488 100%);color:#fff;border:none;padding:8px 18px;border-radius:10px;font-size:0.8125rem;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(13,148,136,0.2);transition:all 0.2s ease;">
+                    <i class="fa-solid fa-gears"></i>
+                    <span>Run Document Pipeline</span>
+                </button>
+            </div>
             {% endif %}
 
+            <!-- =====================================================
+         AI DISCOVERED DOCUMENTS
+         ===================================================== -->
+            <div id="discoveredDocumentsSection"
+                style="display:none;margin:22px 0 26px;padding-bottom:24px;border-bottom:1px solid #edf1f6;">
 
-            <!-- Documents container -->
-            <div id="documentsList" style="display: flex; flex-direction: column; gap: 10px;">
+                <div
+                    style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:15px;">
 
-                <!-- Initial empty state will be handled by JavaScript -->
+                    <div>
+                        <div
+                            style="display:flex;align-items:center;flex-wrap:wrap;gap:9px;font-size:0.9rem;font-weight:700;color:#172033;">
+
+                            <span
+                                style="width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:#f1efff;border:1px solid #e5e0ff;color:#6d5ce7;">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            </span>
+
+                            <span>AI-discovered documents</span>
+
+                            <span
+                                style="padding:3px 7px;border-radius:5px;color:#6d5ce7;background:#f4f1ff;border:1px solid #e8e1ff;font-size:0.57rem;font-weight:800;letter-spacing:0.07em;">
+                                AI DISCOVERY
+                            </span>
+                        </div>
+
+                        <p style="margin:6px 0 0 39px;color:#8491a5;font-size:0.76rem;">
+                            Documents and source pages identified from the tender portal.
+                        </p>
+                    </div>
+
+                    <span id="discoveredDocumentsCount"
+                        style="padding:5px 10px;border:1px solid #e6ebf2;border-radius:7px;background:#f8fafc;color:#64748b;font-size:0.69rem;font-weight:700;">
+                        0 items
+                    </span>
+                </div>
+
+                <div id="discoveredDocumentsList" style="display:flex;flex-direction:column;gap:9px;">
+                </div>
+            </div>
+
+            <!-- =====================================================
+         EXISTING UPLOADED DOCUMENTS
+         ===================================================== -->
+            <div style="margin-top:18px;">
+
+                <div style="margin-bottom:13px;">
+                    <div
+                        style="display:flex;align-items:center;gap:9px;font-size:0.9rem;font-weight:700;color:#172033;">
+
+                        <span
+                            style="width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:#eafaf6;border:1px solid #d0f2e8;color:#0f766e;">
+                            <i class="fa-solid fa-folder-open"></i>
+                        </span>
+
+                        <span>Uploaded documents</span>
+                    </div>
+
+                    <p style="margin:6px 0 0 39px;color:#8491a5;font-size:0.76rem;">
+                        Files stored securely in Raynder's documentation vault.
+                    </p>
+                </div>
+
+                <!-- Existing renderDocuments() -->
+                <div id="documentsList" style="display:flex;flex-direction:column;gap:10px;">
+                </div>
 
             </div>
 
         </div>
-        <!-- ======================= END UPGRADED DOCUMENT SECTION ======================= -->
+        <!-- ======================= END TENDER DOCUMENTATION VAULT ======================= -->
 
         <!-- Corrigendum Documents -->
         <div class="detail-card mb-4 p-4" id="corrigendumDocumentsSection">

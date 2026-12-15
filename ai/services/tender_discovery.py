@@ -58,17 +58,11 @@ class TenderDiscoveryService:
             encoding="utf-8"
         )
 
-    def _build_input(self, keywords=None, location="India", research_scope=None) -> str:
+
+    def _build_input(self, keywords=None, location="India", research_scope=None):
         """
         Build the runtime research request.
-
-        The reusable research instructions are stored in
-        tender_discovery.txt.
-
-        Runtime parameters such as location and keywords
-        are appended here.
         """
-
         prompt = self._load_prompt()
 
         keyword_text = (
@@ -83,62 +77,127 @@ class TenderDiscoveryService:
                 "substation"
             )
         )
-        scope_text = research_scope or "Search broadly across relevant Indian renewable-energy sources."
+
+        scope_text = (
+            research_scope
+            or "Search broadly across relevant Indian renewable-energy sources."
+        )
+
+        runtime_instructions = """
+                ============================================================
+                RUNTIME INSTRUCTIONS
+                ============================================================
+
+                Perform live web research using multiple targeted search queries
+                and relevant official sources.
+
+                Follow the research scope above.
+
+                Focus on the specified organizations and domain.
+
+                Do not fall back to unrelated organizations merely because
+                they have more searchable results.
+
+                Discover relevant candidate tenders.
+
+                Do not discard candidates merely because information is missing.
+
+                Extract only information that can be established from sources.
+
+                Use null when information cannot be established.
+
+                Do not fabricate identifiers, values, dates, URLs or other information.
+
+                Preserve additional source-specific information in raw_data.
+
+                Prefer authoritative sources whenever available.
+
+                ============================================================
+                CURRENT MILESTONE: ORIGINAL TENDER DOCUMENT DISCOVERY
+                ============================================================
+
+                For every discovered tender, investigate the original document
+                package published with the initial tender issuance.
+
+                PRIORITIZE:
+
+                1. NIT / Tender Notice / IFB.
+                2. RFP / RFS / RFQ / Main Tender Document.
+                3. Technical Specifications and Scope of Work.
+                4. BOQ / Price Schedule / Financial Formats.
+                5. Eligibility and Qualification Documents.
+                6. Original Annexures, Drawings and Technical Formats.
+                7. Draft PPA / PSA and original contractual documents.
+                8. ZIP, RAR and other original downloadable archives.
+
+                DOCUMENT DISCOVERY REQUIREMENTS:
+
+                - Inspect the official tender's attachment listing.
+                - Follow available official attachment links.
+                - Identify original downloadable attachments associated
+                with the exact tender.
+                - Return a separate TenderDocumentLink for each document.
+                - Use actual downloadable document URLs, not generic
+                tender listing pages or HTML announcement pages.
+                - Preserve the official attachment page as source_page_url.
+                - Preserve URL query parameters.
+                - Never invent or reconstruct download URLs.
+                - Never claim to have inspected inaccessible files.
+                - Exclude unrelated documents from common listing pages.
+                - Remove duplicate document URLs.
+
+                OUT OF SCOPE FOR THIS MILESTONE:
+
+                Do not include the following in raw_data.tender_documents:
+
+                - Corrigenda.
+                - Amendments.
+                - Revised RFPs or revised tender documents.
+                - Deadline extensions.
+                - Pre-bid queries and responses.
+                - Post-issuance clarifications.
+                - Award notices and result announcements.
+
+                These belong to a separate future procurement lifecycle
+                monitoring capability.
+
+                Do not treat a tender as incomplete because a post-issuance
+                document is not included.
+
+                If an original document cannot be verified, exclude it
+                rather than guessing.
+
+                Accuracy of tender-to-document association takes priority
+                over document count.
+
+                Return the structured result using the supplied schema.
+    """
 
         return f"""
-{prompt}
+    {prompt}
 
-============================================================
-RUNTIME RESEARCH PARAMETERS
-============================================================
+    ============================================================
+    RUNTIME RESEARCH PARAMETERS
+    ============================================================
 
-Target organization:
+    Target organization:
 
-Rays Power Infra
+    Rays Power Infra
 
-Research scope:
+    Research scope:
 
-{scope_text}
+    {scope_text}
 
-Geographic scope:
+    Geographic scope:
 
-{location}
+    {location}
 
-Search keywords / areas:
+    Search keywords / areas:
 
-{keyword_text}
+    {keyword_text}
 
-============================================================
-RUNTIME INSTRUCTIONS
-============================================================
-
-Perform live web research.
-
-Use multiple search queries and multiple relevant sources.
-
-
-Follow the research scope above.
-
-Focus the research on the specified organizations and domain.
-
-Do not fall back to unrelated organizations merely because they have more searchable results.
-
-Discover relevant candidate tenders.
-
-Do not discard candidates merely because information is missing.
-
-Extract only information that can be established from the sources.
-
-Use null when information cannot be established.
-
-Do not fabricate identifiers, values, dates, URLs, or other information.
-
-Preserve additional source-specific information in raw_data.
-
-Prefer authoritative sources whenever available.
-
-Return the structured result using the provided schema.
-"""
+    {runtime_instructions}
+    """
 
     def discover(self, keywords=None, location="India", research_scope=None) -> TenderDiscoveryResult:
         """

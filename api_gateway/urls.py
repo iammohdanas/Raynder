@@ -35,4 +35,5 @@ urlpatterns = [
     path("my-tenders/<int:my_tender_id>/execution/tasks/<uuid:task_id>/update/", views.update_execution_custom_task, name="update_execution_custom_task"),
     path("execution/my-tasks/", views.get_my_execution_tasks, name="get_my_execution_tasks"),
     path('execution/tasks/', views.get_execution_tasks, name='get_execution_tasks'),
+    path("tenders/<int:tender_id>/documents/import-discovered/",views.import_discovered_document,name="import_discovered_document",),
 ]

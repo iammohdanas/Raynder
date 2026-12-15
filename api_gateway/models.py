@@ -10,7 +10,7 @@ from api_gateway.utils.utils import tender_document_upload_path
 class Tender(models.Model):
     
     tender_id = models.CharField(max_length=20, unique=True, editable=False, null=True, blank=True)
-    source=models.CharField(max_length=100)
+    source=models.CharField(max_length=200)
     source_tender_id = models.CharField(max_length=100)
     tender_ref_no = models.CharField(max_length=255, blank=True, null=True)
     tcno = models.CharField(max_length=100, blank=True, null=True)
@@ -26,8 +26,8 @@ class Tender(models.Model):
     tender_date = models.DateField(blank=True, null=True)
     opening_date = models.DateField(blank=True, null=True)
     closing_date = models.DateField(blank=True, null=True)
-    description_url = models.URLField(blank=True, null=True)
-    original_source = models.URLField(blank=True, null=True)
+    description_url = models.URLField(blank=True, null=True, max_length=1000)
+    original_source = models.URLField(blank=True, null=True, max_length=1000,)
     document_available = models.BooleanField(default=False)
     corrigendum_summary = models.JSONField(default=dict, blank=True,)
     corrigendum_summary_meta = models.JSONField(default=dict,blank=True,)
