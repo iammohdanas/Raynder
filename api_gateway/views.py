@@ -116,12 +116,6 @@ def apply_category_filter(queryset, request, field="raw_data"):
 
 
 def apply_deadline_filter(queryset, request, field="closing_date"):
-    """
-    LIVE: Closing date is today or in the future.
-    CROSSED: Closing date is before today.
-    NO_DEADLINE: Closing date is NULL and tender_date is within 60 days.
-    ALL: No deadline filtering.
-    """
     deadline_status = request.GET.get("deadline", "live").strip().lower()
 
     today = timezone.localdate()
@@ -151,6 +145,11 @@ def apply_deadline_filter(queryset, request, field="closing_date"):
             Q(**{f"{field}__isnull": True})
             & Q(**{f"{tender_date_field}__gte": cutoff_date})
             & Q(**{f"{tender_date_field}__lte": today})
+        )
+
+    if deadline_status == "deadline_not_given":
+        return queryset.filter(
+            Q(**{f"{field}__isnull": True})
         )
 
     return queryset
@@ -3229,46 +3228,63 @@ def import_discovered_document(request, tender_id):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        # Determine filename from discovered metadata.
                 
-        filename = (
+        # Determine filename from the actual document URL first.
+        url_filename = unquote(
+            Path(urlparse(document_url).path).name
+        )
+
+        file_format = str(
+            discovered_document.get("file_format") or ""
+        ).strip().lower().lstrip(".")
+
+        format_extensions = {
+            "pdf": ".pdf",
+            "doc": ".doc",
+            "docx": ".docx",
+            "xls": ".xls",
+            "xlsx": ".xlsx",
+            "csv": ".csv",
+            "ppt": ".ppt",
+            "pptx": ".pptx",
+            "zip": ".zip",
+            "rar": ".rar",
+            "7z": ".7z",
+            "rtf": ".rtf",
+            "txt": ".txt",
+        }
+
+        # Prefer the actual URL extension, then discovered file_format.
+        extension = Path(url_filename).suffix.lower()
+
+        if not extension:
+            extension = format_extensions.get(file_format, "")
+
+        if extension not in ALLOWED_EXTENSIONS:
+            return Response(
+                {
+                    "success": False,
+                    "error": f"Unsupported document format: {extension or 'unknown'}",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Use document name as the filename, but always attach the verified extension.
+        document_name = (
             discovered_document.get("document_name")
-            or Path(urlparse(document_url).path).name
+            or Path(url_filename).stem
             or "tender_document"
         )
 
-        filename = unquote(filename)
+        filename = unquote(str(document_name))
         filename = Path(filename).name
         filename = re.sub(r'[^\w.\- ]', '_', filename)
 
-        # Determine extension from filename first, then AI-discovered format
-        extension = Path(filename).suffix.lower()
+        # Remove any incorrect existing extension before appending the verified one.
+        if Path(filename).suffix:
+            filename = Path(filename).stem
 
-        if not extension:
-            file_format = str(
-                discovered_document.get("file_format") or ""
-            ).strip().lower()
-
-            format_extensions = {
-                "pdf": ".pdf",
-                "doc": ".doc",
-                "docx": ".docx",
-                "xls": ".xls",
-                "xlsx": ".xlsx",
-                "csv": ".csv",
-                "ppt": ".ppt",
-                "pptx": ".pptx",
-                "zip": ".zip",
-                "rar": ".rar",
-                "7z": ".7z",
-                "rtf": ".rtf",
-                "txt": ".txt",
-            }
-
-            extension = format_extensions.get(file_format, "")
-
-            if extension:
-                filename = f"{filename}{extension}"
+        filename = f"{filename}{extension}"
 
         if extension not in ALLOWED_EXTENSIONS:
             return Response(
