@@ -73,6 +73,7 @@ from django.db import transaction
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
+from datetime import timedelta
 
 @api_view(["POST"])
 def sync_tenders(request):
@@ -113,6 +114,47 @@ def apply_category_filter(queryset, request, field="raw_data"):
     # ALL or any other category means no category filtering
     return queryset
 
+
+def apply_deadline_filter(queryset, request, field="closing_date"):
+    """
+    LIVE: Closing date is today or in the future.
+    CROSSED: Closing date is before today.
+    NO_DEADLINE: Closing date is NULL and tender_date is within 60 days.
+    ALL: No deadline filtering.
+    """
+    deadline_status = request.GET.get("deadline", "live").strip().lower()
+
+    today = timezone.localdate()
+    cutoff_date = today - timedelta(days=60)
+
+    tender_date_field = (
+        field.rsplit("__", 1)[0] + "__tender_date"
+        if "__" in field
+        else "tender_date"
+    )
+
+    if deadline_status == "all":
+        return queryset
+
+    if deadline_status == "live":
+        return queryset.filter(
+            Q(**{f"{field}__gte": today})
+        )
+
+    if deadline_status == "crossed":
+        return queryset.filter(
+            Q(**{f"{field}__lt": today})
+        )
+
+    if deadline_status == "no_deadline":
+        return queryset.filter(
+            Q(**{f"{field}__isnull": True})
+            & Q(**{f"{tender_date_field}__gte": cutoff_date})
+            & Q(**{f"{tender_date_field}__lte": today})
+        )
+
+    return queryset
+
 @api_view(["GET"])
 def get_tenders(request):
     """ Server-side DataTables API. Supports: - Pagination - Search - Ordering - PQ score and recommendation """
@@ -128,6 +170,7 @@ def get_tenders(request):
         queryset = Tender.objects.all()
         records_total = queryset.count()
         queryset = apply_category_filter(queryset, request)
+        queryset = apply_deadline_filter( queryset, request)
         # Only tenders which exist in TenderPriority
         recommended_tender_queryset = TenderPriority.objects.select_related("tender")
         recommended_tenders = recommended_tender_queryset.count()
@@ -360,6 +403,7 @@ def get_priority_tenders(request):
         queryset = TenderPriority.objects.select_related("tender")
         records_total = queryset.count()
         queryset = apply_category_filter( queryset, request, field="tender__raw_data")
+        queryset = apply_deadline_filter(queryset,request,field="tender__closing_date")
 
         # Search
         # Search
@@ -1200,6 +1244,7 @@ def get_my_tenders(request):
 
             records_total = queryset.count()
             queryset = apply_category_filter( queryset, request, field="tender__raw_data")
+            queryset = apply_deadline_filter( queryset, request, field="tender__closing_date")
 
             if search_value:
                 search_filter = (
