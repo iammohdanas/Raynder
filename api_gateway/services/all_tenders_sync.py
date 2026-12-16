@@ -12,6 +12,8 @@ Fixes vs. the old version:
 4. Cross-source duplicates (same ref no + issuer from TenderTiger and AI)
    update the existing row instead of creating a second one.
 5. Verified documents are downloaded into TenderDocument after the DB writes.
+6. Every tender gets raw_data["tender_category"] (RE_IPP / RE_EPC /
+   TRANSMISSION_TBCB / TRANSMISSION_EPC), including TenderTiger rows.
 """
 
 import logging
@@ -19,6 +21,7 @@ import time
 
 from django.db import transaction
 
+from ai.services.tender_category import ensure_category
 from api_gateway.models import Tender, TenderPriority
 from api_gateway.serializers import TenderSerializer
 from api_gateway.services.document_downloader import TenderDocumentDownloader
@@ -109,6 +112,7 @@ class AllTenderSyncService:
         errors, downloads = [], []
 
         for data in tenders:
+            ensure_category(data)   # TenderTiger etc.; AI tenders already have one
             if not data.get("source_tender_id"):
                 failed += 1
                 errors.append({"title": data.get("title"), "error": "missing source_tender_id"})

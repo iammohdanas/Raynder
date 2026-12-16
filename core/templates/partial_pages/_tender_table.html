@@ -1,3 +1,18 @@
+<div class="d-flex justify-content-end align-items-center mb-3">
+    <div style="min-width: 240px;">
+        <label for="tenderCategoryFilter" class="form-label small fw-semibold mb-1">
+            Tender Category
+        </label>
+
+        <select id="tenderCategoryFilter" class="form-select">
+            <option value="">ALL</option>
+            <option value="RE_IPP">RE IPP</option>
+            <option value="RE_EPC">RE EPC</option>
+            <option value="TRANSMISSION_TBCB">Transmission TBCB</option>
+            <option value="TRANSMISSION_EPC">Transmission EPC</option>
+        </select>
+    </div>
+</div>
 <!-- Table Card -->
 <div class="premium-card p-3 p-md-4">
     <div class="table-responsive">
@@ -8,7 +23,7 @@
                     <th>Tender Title</th>
                     <th>Authority & Location</th>
                     <th>Capacity</th>
-
+                    <th>Category</th>
                     {% if table_type == "my_tenders" %}
                     <th>Tender Value</th>
                     <th>Closing Date</th>
@@ -47,22 +62,25 @@
             ajax: {
                 url: '{{ table_api_url }}',
                 type: 'GET',
-                {% if table_type == "my_tenders" %}
                 data: function (d) {
-        d.decision = $('#myTenderDecisionFilter').val() || '';
-    },
-        {% endif %}
-        dataSrc: function (json) {
-            if (json.stats) {
-                {% if table_type == "my_tenders" %}
-                $('#stat-total-tenders').text(json.stats.total_tenders || 0);
-                $('#stat-active-tenders').text(json.stats.active_tenders || 0);
-                $('#stat-submitted').text(json.stats.submitted_count || 0);
-                $('#stat-won').text(json.stats.won_count || 0);
-                $('#stat-lost').text(json.stats.lost_count || 0);
-                $('#stat-upcoming-deadlines').text(json.stats.upcoming_deadlines || 0);
-                $('#stat-capacity').text((json.stats.total_capacity_mw || 0) + ' MW');
-                {% else %}
+                    // Category filter for all three tables
+                    d.category = $('#tenderCategoryFilter').val() || '';
+                    {% if table_type == "my_tenders" %}
+                    // Preserve existing My Tenders decision filter
+                    d.decision = $('#myTenderDecisionFilter').val() || '';
+                    {% endif %}
+                },
+                dataSrc: function (json) {
+                    if (json.stats) {
+                        {% if table_type == "my_tenders" %}
+                        $('#stat-total-tenders').text(json.stats.total_tenders || 0);
+                        $('#stat-active-tenders').text(json.stats.active_tenders || 0);
+                        $('#stat-submitted').text(json.stats.submitted_count || 0);
+                        $('#stat-won').text(json.stats.won_count || 0);
+                        $('#stat-lost').text(json.stats.lost_count || 0);
+                        $('#stat-upcoming-deadlines').text(json.stats.upcoming_deadlines || 0);
+                        $('#stat-capacity').text((json.stats.total_capacity_mw || 0) + ' MW');
+                        {% else %}
                 $('#stat-total-tenders').text(json.stats.total_tenders || 0);
                 $('#stat-recommended').text(json.stats.recommended_count || 0);
                 $('#stat-capacity').text((json.stats.total_capacity_mw || 0) + ' MW');
@@ -71,22 +89,22 @@
             }
             return json.data;
         },
-        error: function (xhr) {
-            console.error('Tender API error:', xhr.responseText);
-        }
+    error: function (xhr) {
+        console.error('Tender API error:', xhr.responseText);
+    }
             },
 
-        responsive: true,
+    responsive: true,
 
         pageLength: 10,
 
-        lengthMenu: [
-        [10, 25, 50, 100],
-        [10, 25, 50, 100]
-    ],
+            lengthMenu: [
+                [10, 25, 50, 100],
+                [10, 25, 50, 100]
+            ],
 
-        dom:
-        '<"dt-controls-wrapper"l f>' +
+                dom:
+    '<"dt-controls-wrapper"l f>' +
         'rt' +
         '<"d-flex flex-column flex-md-row justify-content-between align-items-center pt-3 gap-3"i p>',
 
@@ -94,29 +112,29 @@
 
         search: "",
 
-        searchPlaceholder: "Search Tender ID, keywords, locations...",
+            searchPlaceholder: "Search Tender ID, keywords, locations...",
 
-        lengthMenu:
-            "Show _MENU_ entries",
+                lengthMenu:
+        "Show _MENU_ entries",
 
-        info:
-            "Showing _START_ to _END_ of _TOTAL_ tenders",
+            info:
+        "Showing _START_ to _END_ of _TOTAL_ tenders",
 
-        processing:
-            "Loading tenders...",
+            processing:
+        "Loading tenders...",
 
-        paginate: {
+            paginate: {
 
             next:
-                '<i class="fa-solid fa-chevron-right fs-7"></i>',
+            '<i class="fa-solid fa-chevron-right fs-7"></i>',
 
-            previous:
-                '<i class="fa-solid fa-chevron-left fs-7"></i>'
+                previous:
+            '<i class="fa-solid fa-chevron-left fs-7"></i>'
         }
     },
 
 
-        columns: [
+    columns: [
 
         // Rays Tender ID
         {
@@ -190,6 +208,14 @@
                     ${data} MW
                 </span>
             `;
+            }
+        },
+        // Category
+        {
+            data: 'category',
+            defaultContent: '',
+            render: function (data) {
+                return data || '—';
             }
         },
 
@@ -323,25 +349,25 @@
             }
     },
     // PQ Score
-{
-    data: 'pq_score',
-    render: function (data, type, row) {
-        if (data === null || data === undefined || data === '') {
-            return `<span class="text-muted">—</span>`;
-        }
+    {
+        data: 'pq_score',
+            render: function (data, type, row) {
+                if (data === null || data === undefined || data === '') {
+                    return `<span class="text-muted">—</span>`;
+                }
 
-        const score = Number(data);
+                const score = Number(data);
 
-        if (Number.isNaN(score)) {
-            return `<span class="text-muted">—</span>`;
-        }
+                if (Number.isNaN(score)) {
+                    return `<span class="text-muted">—</span>`;
+                }
 
-        let scoreClass = 'score-low';
+                let scoreClass = 'score-low';
 
-        if (score >= 75) scoreClass = 'score-high';
-        else if (score >= 50) scoreClass = 'score-mid';
+                if (score >= 75) scoreClass = 'score-high';
+                else if (score >= 50) scoreClass = 'score-mid';
 
-        return `
+                return `
             <div class="d-flex flex-column gap-1">
                 <span class="badge ${scoreClass} fw-bold px-2 py-1 rounded-pill">
                     ${score}/100
@@ -354,42 +380,42 @@
                 </div>
             </div>
         `;
-    }
-},
-
-// PQ Recommendation
-{
-    data: 'pq_verdict',
-    render: function (data, type, row) {
-        if (!data) {
-            return `<span class="text-muted">Not Analysed</span>`;
-        }
-
-        const verdicts = {
-            'GO': {
-                label: 'GO',
-                class: 'bg-success-subtle text-success'
-            },
-            'CONDITIONAL_GO': {
-                label: 'Conditional GO',
-                class: 'bg-warning-subtle text-warning'
-            },
-            'NO_GO': {
-                label: 'NO GO',
-                class: 'bg-danger-subtle text-danger'
-            },
-            'NEEDS_REVIEW': {
-                label: 'Needs Review',
-                class: 'bg-info-subtle text-info'
             }
-        };
+    },
 
-        const verdict = verdicts[data] || {
-            label: data,
-            class: 'bg-secondary-subtle text-secondary'
-        };
+    // PQ Recommendation
+    {
+        data: 'pq_verdict',
+            render: function (data, type, row) {
+                if (!data) {
+                    return `<span class="text-muted">Not Analysed</span>`;
+                }
 
-        return `
+                const verdicts = {
+                    'GO': {
+                        label: 'GO',
+                        class: 'bg-success-subtle text-success'
+                    },
+                    'CONDITIONAL_GO': {
+                        label: 'Conditional GO',
+                        class: 'bg-warning-subtle text-warning'
+                    },
+                    'NO_GO': {
+                        label: 'NO GO',
+                        class: 'bg-danger-subtle text-danger'
+                    },
+                    'NEEDS_REVIEW': {
+                        label: 'Needs Review',
+                        class: 'bg-info-subtle text-info'
+                    }
+                };
+
+                const verdict = verdicts[data] || {
+                    label: data,
+                    class: 'bg-secondary-subtle text-secondary'
+                };
+
+                return `
             <div class="d-flex flex-column gap-1">
                 <span class="badge ${verdict.class} rounded-pill px-2 py-1">
                     ${verdict.label}
@@ -401,8 +427,8 @@
                 ` : ''}
             </div>
         `;
-    }
-},
+            }
+    },
     // AI Verdict
 
     // Actions
@@ -449,6 +475,11 @@
 
     // Make table available globally
     window.tenderTable = table;
+
+    // Reload table when category changes
+    $('#tenderCategoryFilter').on('change', function () {
+        table.ajax.reload();
+    });
 
     {% if table_type == "my_tenders" %}
     $('#myTenderDecisionFilter').on('change', function () {

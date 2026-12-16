@@ -93,7 +93,7 @@ RESEARCH_TRACKS = [
                      "transmission bid deadline extension"],
         "seed_urls": ["https://ctuil.in/bidding-calendar", "https://www.pfcclindia.com",
                       "https://recpdcl.in/tenders"],
-        "notes": "Developer (TBCB) bids only. Exclude EPC/supply packages under awarded projects.",
+        "notes": "Developer (TBCB) bids only. EPC packages are covered by the transmission_epc track.",
     },
     {
         "name": "insts_tbcb",
@@ -102,6 +102,17 @@ RESEARCH_TRACKS = [
                           "JKPTCL", "PFCCL", "RECPDCL", "SBI Capital Markets"],
         "keywords": ["intra-state transmission TBCB RfP", "InSTS TBCB RfQ", "state transmission scheme bid"],
         "seed_urls": ["https://www.pfcclindia.com", "https://recpdcl.in/tenders"],
+    },
+    {
+        "name": "transmission_epc",
+        "organizations": ["POWERGRID", "RVPN", "MSETCL", "MPPTCL", "UPPTCL", "GETCO", "KPTCL",
+                          "APTRANSCO", "TGTRANSCO", "TANTRANSCO", "KSEB", "OPTCL", "BSPTCL",
+                          "HVPNL", "PSTCL", "WBSETCL", "transmission SPVs of TBCB projects"],
+        "keywords": ["765 kV transmission line EPC", "400 kV substation EPC", "220 kV GIS substation turnkey",
+                     "132 kV / 110 kV substation construction", "66 kV / 33 kV substation",
+                     "transmission line tower erection package", "LILO", "substation bay extension"],
+        "seed_urls": ["https://www.powergrid.in", "https://eprocure.gov.in/cppp/"],
+        "notes": "Construction contracts only (EPC / turnkey / supply and erection). Exclude pure supply, survey and consultancy.",
     },
     {
         "name": "renewable_epc_bos",

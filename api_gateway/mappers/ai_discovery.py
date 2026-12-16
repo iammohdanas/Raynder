@@ -16,6 +16,7 @@ import hashlib
 import re
 from decimal import Decimal, InvalidOperation
 
+from ai.services.tender_category import decide_category
 from ai.services.tender_verifier import parse_date, safe_url
 
 SOURCE = "ai_discovery"
@@ -64,6 +65,8 @@ class AITenderMapper:
         raw.update({
             "tender_documents": docs,
             "verification": {k: v for k, v in r.items() if k != "valid_documents"},
+            # tender_category, tender_category_label, tender_category_description, tender_category_check
+            **decide_category(tender),
             # keys TenderPriorityService already reads
             "ac_capacity_mw": tender.solar_mw,
             "bess_capacity_mw": tender.bess_mw,

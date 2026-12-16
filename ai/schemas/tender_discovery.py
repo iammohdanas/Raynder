@@ -20,8 +20,11 @@ OpportunityType = Literal[
     "SOLAR_IPP", "WIND_IPP", "HYBRID_IPP", "FDRE", "RTC", "BESS",
     "FLOATING_SOLAR", "PM_KUSUM", "FEEDER_SOLARISATION", "PUMPED_STORAGE",
     "TBCB_ISTS", "TBCB_INSTS", "EPC_SOLAR", "EPC_BESS",
-    "EPC_FLOATING_SOLAR", "OTHER",
+    "EPC_FLOATING_SOLAR", "EPC_TRANSMISSION", "OTHER",
 ]
+
+# Rays Power Infra business lines
+TenderCategory = Literal["RE_IPP", "RE_EPC", "TRANSMISSION_TBCB", "TRANSMISSION_EPC"]
 
 OpportunityStage = Literal[
     "NEW", "LIVE", "EXTENDED", "UPCOMING", "CLOSED",
@@ -71,6 +74,20 @@ class DiscoveredTender(BaseModel):
     description: Optional[str] = None
 
     # Classification
+    tender_category: Optional[TenderCategory] = Field(
+        None,
+        description=(
+            "RE_IPP = develop, own and operate a renewable power project (RfS/BOO/BOOT/PPA/tariff bid, "
+            "incl. standalone BESS, FDRE, PM-KUSUM A/C developer). "
+            "RE_EPC = build a renewable project for the owner (EPC/BoS/turnkey). "
+            "TRANSMISSION_TBCB = develop, own and operate a transmission scheme under TBCB (RfQ/RfP via BPC, SPV). "
+            "TRANSMISSION_EPC = build transmission lines / substations for a utility (EPC/turnkey). "
+            "null if unclear."
+        ),
+    )
+    tender_category_reason: Optional[str] = Field(
+        None, description="One line: which words in the tender show the category."
+    )
     opportunity_type: Optional[OpportunityType] = None
     opportunity_stage: OpportunityStage = "UNKNOWN"
     technology: Optional[str] = None

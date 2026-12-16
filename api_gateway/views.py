@@ -103,16 +103,19 @@ def sync_tenders(request):
         },status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+
+TENDER_CATEGORIES = [ "RE_IPP", "RE_EPC", "TRANSMISSION_TBCB", "TRANSMISSION_EPC",]
+
+def apply_category_filter(queryset, request, field="raw_data"):
+    category = request.GET.get("category", "").strip().upper()
+    if category in TENDER_CATEGORIES:
+        return queryset.filter(**{f"{field}__tender_category": category})
+    # ALL or any other category means no category filtering
+    return queryset
+
 @api_view(["GET"])
 def get_tenders(request):
-    """
-    Server-side DataTables API.
-    Supports:
-    - Pagination
-    - Search
-    - Ordering
-    - PQ score and recommendation
-    """
+    """ Server-side DataTables API. Supports: - Pagination - Search - Ordering - PQ score and recommendation """
     try:
         start = int(request.GET.get("start", 0))
         length = int(request.GET.get("length", 10))
@@ -124,6 +127,7 @@ def get_tenders(request):
         search_value = request.GET.get("search[value]", "").strip()
         queryset = Tender.objects.all()
         records_total = queryset.count()
+        queryset = apply_category_filter(queryset, request)
         # Only tenders which exist in TenderPriority
         recommended_tender_queryset = TenderPriority.objects.select_related("tender")
         recommended_tenders = recommended_tender_queryset.count()
@@ -180,6 +184,7 @@ def get_tenders(request):
                 "recommendation": None,
                 "view_url": f"/tenders/{tender.id}/",
                 "tender": serialized,
+                "category": (tender.raw_data or {}).get("tender_category", ""),
             })
         return Response(
             {
@@ -354,6 +359,7 @@ def get_priority_tenders(request):
         # Only tenders which exist in TenderPriority
         queryset = TenderPriority.objects.select_related("tender")
         records_total = queryset.count()
+        queryset = apply_category_filter( queryset, request, field="tender__raw_data")
 
         # Search
         # Search
@@ -411,6 +417,7 @@ def get_priority_tenders(request):
                 "pq_score": pq_data.get("pq_score"),
                 "pq_verdict": pq_data.get("pq_verdict"),
                 "pq_confidence": pq_data.get("pq_confidence"),
+                "category": (tender.raw_data or {}).get("tender_category", ""),
             })
         # Statistics
 
@@ -1192,6 +1199,7 @@ def get_my_tenders(request):
             ).order_by("-pk")
 
             records_total = queryset.count()
+            queryset = apply_category_filter( queryset, request, field="tender__raw_data")
 
             if search_value:
                 search_filter = (
@@ -1266,6 +1274,7 @@ def get_my_tenders(request):
                     "pq_score": pq_data.get("pq_score"),
                     "pq_verdict": pq_data.get("pq_verdict"),
                     "pq_confidence": pq_data.get("pq_confidence"),
+                    "category": (tender.raw_data or {}).get("tender_category", ""),
                 })
 
             return Response({
@@ -1278,6 +1287,7 @@ def get_my_tenders(request):
         # Only tenders added to My Tenders
         queryset = MyTender.objects.select_related("tender", "tender__priority")
         records_total = queryset.count()
+        queryset = apply_category_filter( queryset, request, field="tender__raw_data")
 
         # Search across original tender details and lifecycle status
         if search_value:
@@ -1338,6 +1348,7 @@ def get_my_tenders(request):
                 "pq_score": pq_data.get("pq_score"),
                 "pq_verdict": pq_data.get("pq_verdict"),
                 "pq_confidence": pq_data.get("pq_confidence"),
+                "category": (tender.raw_data or {}).get("tender_category", ""),
             })
 
         # Statistics across all My Tenders, not just the current page
