@@ -1,169 +1,94 @@
+"""
+DiscoveredTender + VerificationReport  ->  dict for TenderSerializer.
 
-from datetime import date
-from decimal import Decimal
+Key fix: source_tender_id is NEVER empty.
+Tender.source_tender_id is a required CharField, unique with `source`.
+When the AI found no portal ID, the old flow passed None / "" / "None":
+  - None  -> serializer validation failed -> tender silently dropped ("missing")
+  - "None"/"" -> every ID-less AI tender shared one key -> they kept
+                 overwriting each other's row ("missing" / wrong data)
+We now fall back to the reference number, then to a stable hash of issuer + title.
+
+Everything returned here is JSON-serialisable (it passes through Celery).
+"""
+
 import hashlib
 import re
-from urllib.parse import urlparse
+from decimal import Decimal, InvalidOperation
+
+from ai.services.tender_verifier import parse_date, safe_url
+
+SOURCE = "ai_discovery"
+
+
+def _norm(v) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(v or "").lower()).split())
+
+
+def stable_source_id(t) -> str:
+    for v in (t.source_tender_id, t.tender_ref_no):
+        if v and str(v).strip():
+            return str(v).strip()[:100]
+    base = f"{_norm(t.company_name)}|{_norm(t.title)}"
+    return "h:" + hashlib.sha1(base.encode()).hexdigest()[:24]
+
+
+def _dec(v):
+    if v in (None, ""):
+        return None
+    try:
+        d = Decimal(str(v))
+        return str(d) if d > 0 else None
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _iso(v):
+    d = parse_date(v)
+    return d.isoformat() if d else None
+
+
+def _cut(v, n):
+    return str(v)[:n] if v else None
 
 
 class AITenderMapper:
 
     @staticmethod
-    def parse_date(value):
-        if not value:
-            return None
+    def map(tender, report) -> dict:
+        r = report.as_dict() if hasattr(report, "as_dict") else dict(report)
+        docs = r.get("valid_documents", [])
 
-        try:
-            return date.fromisoformat(str(value)[:10])
-        except (ValueError, TypeError):
-            return None
-
-    @staticmethod
-    def parse_decimal(value):
-        if value in (None, "", "null"):
-            return None
-
-        try:
-            return Decimal(str(value))
-        except (ValueError, TypeError, ArithmeticError):
-            return None
-
-    @staticmethod
-    def parse_url(value):
-        if not value:
-            return None
-
-        value = str(value).strip()
-
-        try:
-            parsed = urlparse(value)
-
-            if parsed.scheme in ("http", "https") and parsed.netloc:
-                return value
-
-        except Exception:
-            pass
-
-        return None
-
-    @staticmethod
-    def generate_source_tender_id(tender):
-        source = (tender.source or "").strip()
-        company = (tender.company_name or "").strip()
-        ref = (tender.tender_ref_no or "").strip()
-
-        value = "|".join([source, company, ref]).lower()
-        digest = hashlib.sha256(value.encode()).hexdigest()[:24]
-
-        company_slug = re.sub(
-            r"[^a-zA-Z0-9]+",
-            "-",
-            company
-        ).strip("-")[:50]
-
-        return f"AI-{company_slug}-{digest}"[:50]
-
-    @classmethod
-    def map(cls, tender):
-
-        # Check whether an external tender identifier exists
-        has_external_id = any([
-            tender.source_tender_id,
-            tender.tenderprocid,
-            tender.tcno,
-            tender.tender_ref_no,
-        ])
-
-        # Generate an identifier only when external IDs are unavailable
-        source_tender_id = (
-            tender.source_tender_id
-            or tender.tenderprocid
-            or tender.tcno
-            or tender.tender_ref_no
-            or cls.generate_source_tender_id(tender)
-        )
-
-        # Convert Pydantic raw_data into a regular dictionary
-        raw_data = tender.raw_data.model_dump()
-
-        # Preserve all discovered document links
-        tender_documents = raw_data.get("tender_documents") or []
-
-        # Parse description URL
-        description_url = cls.parse_url(tender.description_url)
-
-        # Determine document availability
-        document_available = bool(
-            tender.document_available
-            or tender.tender_document_url
-            or tender_documents
-        )
-
-        # Preserve original URL and discovery metadata in raw_data
-        raw_data.update({
-            "discovery_source": tender.source,
-            "generated_source_tender_id": not has_external_id,
-            "official_tender_url": tender.official_tender_url,
-            "tender_document_url": tender.tender_document_url,
-            "description_url": description_url,
-            "live_status": tender.live_status,
-            "status_text": tender.status_text,
-            "evidence": [
-                e.model_dump()
-                for e in tender.evidence
-            ],
+        raw = tender.model_dump(mode="json")
+        raw.pop("tender_documents", None)   # only VERIFIED docs are stored
+        raw.update({
+            "tender_documents": docs,
+            "verification": {k: v for k, v in r.items() if k != "valid_documents"},
+            # keys TenderPriorityService already reads
+            "ac_capacity_mw": tender.solar_mw,
+            "bess_capacity_mw": tender.bess_mw,
         })
 
+        official = safe_url(tender.official_tender_url)
         return {
-            "source": tender.source or "AI Discovery",
-
-            "source_tender_id": source_tender_id,
-            "tender_ref_no": tender.tender_ref_no,
-            "tcno": tender.tcno,
-            "tenderprocid": tender.tenderprocid,
-
+            "source": SOURCE,
+            "source_tender_id": stable_source_id(tender),
+            "tender_ref_no": _cut(tender.tender_ref_no, 255),
+            "tcno": None,
+            "tenderprocid": None,
             "title": tender.title,
             "description": tender.description,
-            "company_name": tender.company_name,
-
-            "state": tender.state,
-            "city": tender.city,
-            "address": tender.address,
-
-            "tender_value": cls.parse_decimal(
-                tender.tender_value
-            ),
-
-            "earnest_money": cls.parse_decimal(
-                tender.earnest_money
-            ),
-
-            "tender_date": cls.parse_date(
-                tender.tender_date
-            ),
-
-            "opening_date": cls.parse_date(
-                tender.opening_date
-            ),
-
-            "closing_date": cls.parse_date(
-                tender.closing_date
-            ),
-
-            # Avoid exceeding the database field's 200-character limit.
-            # The complete URL remains available in raw_data.
-            "description_url": (
-                description_url
-                if description_url and len(description_url) <= 200
-                else None
-            ),
-
-            "original_source": cls.parse_url(
-                tender.original_source
-            ),
-
-            "document_available": bool( tender.document_available or tender.tender_document_url or tender.raw_data.tender_documents),
-
-            # Includes tender_documents and all other discovery metadata
-            "raw_data": raw_data,
+            "company_name": _cut(tender.company_name, 500),
+            "state": _cut(tender.state, 100),
+            "city": _cut(tender.city, 100),
+            "tender_value": _dec(tender.tender_value_inr),
+            "earnest_money": _dec(tender.earnest_money_inr),
+            "tender_date": _iso(tender.publication_date),
+            "opening_date": _iso(tender.opening_date),
+            "closing_date": r.get("closing_date"),        # the date the verifier checked
+            "description_url": official,
+            "original_source": safe_url(tender.found_via_url) or official,
+            "document_available": bool(docs),
+            "capacity_mw": tender.capacity_mw,             # used by TenderPriorityService
+            "raw_data": raw,
         }

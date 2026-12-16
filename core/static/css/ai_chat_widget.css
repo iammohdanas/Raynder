@@ -333,3 +333,109 @@
 }
 .rai-widget .rai-message-body { flex: 1; min-width: 0; }
 .rai-widget .rai-message-content { max-width: 100%; }
+
+/* .rai-voice-btn {
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--rai-text, #64748b);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.rai-voice-btn svg {
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.rai-voice-btn:hover {
+    background: rgba(99, 102, 241, 0.12);
+    color: #6366f1;
+}
+
+.rai-voice-btn.recording {
+    background: #fee2e2;
+    color: #dc2626;
+    animation: rai-voice-pulse 1.2s infinite;
+}
+
+.rai-voice-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+@keyframes rai-voice-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.3);
+    }
+    50% {
+        box-shadow: 0 0 0 7px rgba(220, 38, 38, 0);
+    }
+} */
+
+
+
+
+
+
+
+.rai-voice-btn {
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--rai-text, #64748b);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+
+.rai-voice-btn svg {
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.rai-voice-btn:hover {
+    background: rgba(99, 102, 241, 0.12);
+    color: #6366f1;
+}
+
+.rai-voice-btn.recording {
+    background: #fee2e2;
+    color: #dc2626;
+    animation: rai-voice-pulse 1.2s infinite;
+}
+
+.rai-voice-btn.voice-busy {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+@keyframes rai-voice-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.3);
+    }
+    50% {
+        box-shadow: 0 0 0 7px rgba(220, 38, 38, 0);
+    }
+}

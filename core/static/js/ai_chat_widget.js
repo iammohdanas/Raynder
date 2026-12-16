@@ -26,6 +26,16 @@
   const pageNotice = $("rai-page-notice");
   const expandButton = $("rai-expand");
 
+  // Voice input
+  const voiceButton = $("rai-voice");
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let voiceState = "idle";
+  let voiceBaseText = "";
+  let voiceTranscript = "";
+  let voiceError = null;
+  let voiceStopTimer = null;
+
   const API_BASE = "/api/ai/chat/conversations/";
 
   // These values can be populated initially from the widget HTML, then updated
@@ -56,6 +66,249 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove("show"), 3500);
   }
+
+
+  // ==========================================
+  // RAYNDER VOICE INPUT
+  // ==========================================
+
+  function updateVoiceUI() {
+    if (!voiceButton) return;
+
+    const listening = voiceState === "listening";
+    const busy = voiceState === "starting" ||
+      voiceState === "stopping";
+
+    voiceButton.classList.toggle("recording", listening);
+    voiceButton.classList.toggle("voice-busy", busy);
+
+    voiceButton.disabled = busy;
+
+    voiceButton.setAttribute(
+      "aria-label",
+      listening ? "Stop voice input" : "Start voice input"
+    );
+
+    voiceButton.title = listening
+      ? "Click to stop recording"
+      : busy
+        ? "Please wait..."
+        : "Start voice input";
+  }
+
+  function clearVoiceTimer() {
+    if (voiceStopTimer) {
+      clearTimeout(voiceStopTimer);
+      voiceStopTimer = null;
+    }
+  }
+
+  function updateVoiceText() {
+    if (!input) return;
+
+    const combinedText = [
+      voiceBaseText,
+      voiceTranscript
+    ].filter(Boolean).join(" ").trim();
+
+    input.value = combinedText;
+
+    // Trigger existing textarea input listener.
+    input.dispatchEvent(new Event("input", {
+      bubbles: true
+    }));
+
+    resize();
+  }
+
+  function finishVoiceInput() {
+    if (voiceState === "idle") return;
+    clearVoiceTimer();
+
+    // Commit the latest recognized transcript.
+    updateVoiceText();
+
+    const hasTranscript = Boolean(voiceTranscript.trim());
+    const error = voiceError;
+
+    voiceState = "idle";
+    voiceError = null;
+
+    updateVoiceUI();
+
+    if (error) {
+      notify(error);
+    } else if (hasTranscript) {
+      notify("Voice input added successfully.");
+    } else {
+      notify("No speech detected. Please try again.");
+    }
+  }
+
+  function stopVoiceInput() {
+    if (voiceState !== "listening") return;
+
+    clearVoiceTimer();
+
+    voiceState = "stopping";
+    updateVoiceUI();
+
+    try {
+      // Wait for onend before finalizing the transcript.
+      recognition.stop();
+    } catch (error) {
+      console.error("Voice stop error:", error);
+      finishVoiceInput();
+    }
+  }
+
+  function scheduleVoiceStop() {
+    clearVoiceTimer();
+
+    voiceStopTimer = setTimeout(() => {
+      if (voiceState === "listening") {
+        stopVoiceInput();
+      }
+    }, 2500);
+  }
+
+  function initializeVoiceInput() {
+
+    if (!voiceButton) {
+      console.warn("Raynder voice button not found.");
+      return;
+    }
+
+    if (!SpeechRecognition) {
+      voiceButton.disabled = true;
+      voiceButton.title =
+        "Voice recognition is not supported in this browser.";
+
+      notify("Your browser does not support voice input.");
+      return;
+    }
+
+    recognition = new SpeechRecognition();
+
+    recognition.lang = "en-IN";
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    // Recognition started successfully.
+    recognition.onstart = () => {
+
+      if (voiceState !== "starting") return;
+
+      voiceState = "listening";
+      updateVoiceUI();
+
+      notify("Listening... Speak your question.");
+    };
+
+    // Capture both final and interim transcription.
+    recognition.onresult = (event) => {
+
+      const finalParts = [];
+      const interimParts = [];
+
+      for (let i = 0; i < event.results.length; i++) {
+
+        const result = event.results[i];
+
+        if (!result || !result[0]) continue;
+
+        if (result.isFinal) {
+          finalParts.push(result[0].transcript);
+        } else {
+          interimParts.push(result[0].transcript);
+        }
+      }
+
+      // Reconstruct instead of repeatedly appending.
+      // This prevents duplicated words.
+      voiceTranscript = [
+        ...finalParts,
+        ...interimParts
+      ].join(" ").trim();
+
+      updateVoiceText();
+
+      if (voiceState === "listening") {
+        scheduleVoiceStop();
+      }
+    };
+
+    // Handle recognition errors.
+    recognition.onerror = (event) => {
+
+      const errorMessages = {
+        "not-allowed": "Please allow microphone access.",
+        "service-not-allowed": "Speech recognition service is blocked.",
+        "no-speech": "No speech detected.",
+        "audio-capture": "No microphone detected.",
+        "network": "Speech recognition network error.",
+        "aborted": null
+      };
+
+      voiceError =
+        errorMessages[event.error] !== undefined
+          ? errorMessages[event.error]
+          : "Voice recognition failed.";
+
+    };
+
+    // This is the single place that finalizes a session.
+    // It runs after the browser has finished delivering results.
+    recognition.onend = () => {
+      finishVoiceInput();
+    };
+
+    // Microphone click handler.
+    voiceButton.addEventListener("click", () => {
+
+      if (voiceState === "starting" ||
+        voiceState === "stopping") {
+        return;
+      }
+
+      // Second click stops recording.
+      if (voiceState === "listening") {
+        stopVoiceInput();
+        return;
+      }
+
+      if (sending) {
+        notify("Please wait until the current message is sent.");
+        return;
+      }
+
+      // Preserve any existing typed text.
+      voiceBaseText = input.value.trim();
+
+      voiceTranscript = "";
+      voiceError = null;
+
+      voiceState = "starting";
+      updateVoiceUI();
+
+      try {
+        recognition.start();
+
+      } catch (error) {
+
+        console.error("Voice start error:", error);
+
+        voiceState = "idle";
+        updateVoiceUI();
+
+        notify("Could not start microphone. Please try again.");
+      }
+    });
+
+    updateVoiceUI();
+  }
+
 
   function getCsrfToken() {
     const cookie = document.cookie.split("; ").find((row) => row.startsWith("csrftoken="));
@@ -190,16 +443,16 @@
     }
 
     if (send) {
-  const canSend =
-    scope === "all_tenders"
-    || (
-      scope === "tender"
-      && isTenderPage
-      && String(selectedTenderId) === String(pageTenderId)
-    );
+      const canSend =
+        scope === "all_tenders"
+        || (
+          scope === "tender"
+          && isTenderPage
+          && String(selectedTenderId) === String(pageTenderId)
+        );
 
-  send.disabled = sending || !input?.value.trim() || !canSend;
-}
+      send.disabled = sending || !input?.value.trim() || !canSend;
+    }
   }
 
   function openWidget(open) {
@@ -218,40 +471,40 @@
     return conversations;
   }
 
-async function createConversation(scopeType, tenderId = null) {
-  if (scopeType === "tender" && !tenderId) {
-    throw new Error("Open a Tender Details page before starting a tender-specific chat.");
+  async function createConversation(scopeType, tenderId = null) {
+    if (scopeType === "tender" && !tenderId) {
+      throw new Error("Open a Tender Details page before starting a tender-specific chat.");
+    }
+
+    const payload = {
+      title: "New chat",
+      scope: scopeType,
+      tender_id: scopeType === "tender" ? tenderId : null,
+    };
+
+    const data = await apiRequest(API_BASE, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    if (!data.conversation) {
+      throw new Error("The server did not return the created conversation.");
+    }
+
+    const conversation = normalizeConversation(data.conversation);
+
+    conversations = conversations.filter(
+      (item) => item.id !== conversation.id
+    );
+
+    conversations.unshift(conversation);
+    activeId = conversation.id;
+    selectedTenderId = conversation.tender_id;
+    scope = conversation.scope;
+
+    render();
+    return conversation;
   }
-
-  const payload = {
-    title: "New chat",
-    scope: scopeType,
-    tender_id: scopeType === "tender" ? tenderId : null,
-  };
-
-  const data = await apiRequest(API_BASE, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-
-  if (!data.conversation) {
-    throw new Error("The server did not return the created conversation.");
-  }
-
-  const conversation = normalizeConversation(data.conversation);
-
-  conversations = conversations.filter(
-    (item) => item.id !== conversation.id
-  );
-
-  conversations.unshift(conversation);
-  activeId = conversation.id;
-  selectedTenderId = conversation.tender_id;
-  scope = conversation.scope;
-
-  render();
-  return conversation;
-}
 
   function newChat() {
     if (sending) return;
@@ -309,9 +562,8 @@ async function createConversation(scopeType, tenderId = null) {
     );
 
     if (!list.length) {
-      historyEl.innerHTML = `<div class="rai-history-empty">${
-        query ? "No matching conversations." : "Your conversations will appear here."
-      }</div>`;
+      historyEl.innerHTML = `<div class="rai-history-empty">${query ? "No matching conversations." : "Your conversations will appear here."
+        }</div>`;
       return;
     }
 
@@ -345,11 +597,11 @@ async function createConversation(scopeType, tenderId = null) {
 
     messagesEl.innerHTML = hasMessages
       ? conversation.messages.map((message) => {
-          const citations = message.role === "assistant" && Array.isArray(message.citations)
-            ? message.citations
-            : [];
+        const citations = message.role === "assistant" && Array.isArray(message.citations)
+          ? message.citations
+          : [];
 
-          const citationHTML = citations.length ? `
+        const citationHTML = citations.length ? `
             <div class="rai-citations">
               <div class="rai-citations-heading">Sources</div>
               ${citations.map((citation) => `
@@ -364,12 +616,12 @@ async function createConversation(scopeType, tenderId = null) {
             </div>
           ` : "";
 
-          const evidenceNote = message.role === "assistant"
-            && message.metadata?.insufficient_evidence === true
-            ? `<div class="rai-evidence-note">The indexed documents did not provide enough evidence to verify this answer.</div>`
-            : "";
+        const evidenceNote = message.role === "assistant"
+          && message.metadata?.insufficient_evidence === true
+          ? `<div class="rai-evidence-note">The indexed documents did not provide enough evidence to verify this answer.</div>`
+          : "";
 
-          return `
+        return `
             <article class="rai-message ${message.role === "assistant" ? "assistant" : "user"}">
               <div class="rai-message-avatar">${message.role === "user" ? "Y" : "R"}</div>
               <div class="rai-message-body">
@@ -382,7 +634,7 @@ async function createConversation(scopeType, tenderId = null) {
               </div>
             </article>
           `;
-        }).join("")
+      }).join("")
       : "";
 
     if (hasMessages) messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -395,14 +647,14 @@ async function createConversation(scopeType, tenderId = null) {
     input.style.height = `${Math.min(input.scrollHeight, 105)}px`;
 
     const canSend =
-  scope === "all_tenders"
-  || (
-    scope === "tender"
-    && Boolean(pageTenderId)
-    && String(selectedTenderId) === String(pageTenderId)
-  );
+      scope === "all_tenders"
+      || (
+        scope === "tender"
+        && Boolean(pageTenderId)
+        && String(selectedTenderId) === String(pageTenderId)
+      );
 
-send.disabled = sending || !input.value.trim() || !canSend;
+    send.disabled = sending || !input.value.trim() || !canSend;
   }
 
   function render() {
@@ -412,105 +664,105 @@ send.disabled = sending || !input.value.trim() || !canSend;
     resize();
   }
 
- async function sendMessage(raw) {
-  const content = String(raw || "").trim();
-  if (!content || sending) return;
+  async function sendMessage(raw) {
+    const content = String(raw || "").trim();
+    if (!content || sending) return;
 
-  if (scope === "tender" && !pageTenderId) {
-    notify("Open a Tender Details page to use tender-specific chat.");
-    return;
-  }
-
-  if (
-    scope === "tender"
-    && String(selectedTenderId) !== String(pageTenderId)
-  ) {
-    activeId = null;
-    selectedTenderId = pageTenderId;
-  }
-
-  sending = true;
-  resize();
-
-  if (typing) typing.hidden = false;
-
-  try {
-    let conversation = active();
-
-    const needsNewConversation =
-      !conversation
-      || conversation.scope !== scope
-      || (
-        scope === "tender"
-        && String(conversation.tender_id) !== String(pageTenderId)
-      );
-
-    if (needsNewConversation) {
-      conversation = await createConversation(
-        scope,
-        scope === "tender" ? pageTenderId : null
-      );
+    if (scope === "tender" && !pageTenderId) {
+      notify("Open a Tender Details page to use tender-specific chat.");
+      return;
     }
 
-    const conversationId = conversation.id;
-
-    const data = await apiRequest(
-      `${API_BASE}${encodeURIComponent(conversationId)}/messages/`,
-      {
-        method: "POST",
-        body: JSON.stringify({ content }),
-      }
-    );
-
-    const current = conversations.find(
-      (item) => item.id === conversationId
-    );
-
-    if (current) {
-      if (
-        data.message
-        && !current.messages.some((message) => message.id === data.message.id)
-      ) {
-        current.messages.push(normalizeMessage(data.message));
-      }
-
-      if (
-        data.reply
-        && typeof data.reply === "object"
-        && !current.messages.some((message) => message.id === data.reply.id)
-      ) {
-        current.messages.push(normalizeMessage(data.reply));
-      }
-
-      if (current.title === "New chat") {
-        current.title = content.length > 42
-          ? `${content.slice(0, 42).trim()}…`
-          : content;
-      }
-
-      current.updatedAt = Date.now();
+    if (
+      scope === "tender"
+      && String(selectedTenderId) !== String(pageTenderId)
+    ) {
+      activeId = null;
+      selectedTenderId = pageTenderId;
     }
 
-    if (input) input.value = "";
-
-    render();
-
-    await loadConversations();
-    await loadConversation(conversationId);
-
-    if (!data.reply) {
-      notify("Your message was saved, but no AI reply was returned.");
-    }
-
-  } catch (error) {
-    notify(error.message || "Could not send your message.");
-  } finally {
-    if (typing) typing.hidden = true;
-
-    sending = false;
+    sending = true;
     resize();
+
+    if (typing) typing.hidden = false;
+
+    try {
+      let conversation = active();
+
+      const needsNewConversation =
+        !conversation
+        || conversation.scope !== scope
+        || (
+          scope === "tender"
+          && String(conversation.tender_id) !== String(pageTenderId)
+        );
+
+      if (needsNewConversation) {
+        conversation = await createConversation(
+          scope,
+          scope === "tender" ? pageTenderId : null
+        );
+      }
+
+      const conversationId = conversation.id;
+
+      const data = await apiRequest(
+        `${API_BASE}${encodeURIComponent(conversationId)}/messages/`,
+        {
+          method: "POST",
+          body: JSON.stringify({ content }),
+        }
+      );
+
+      const current = conversations.find(
+        (item) => item.id === conversationId
+      );
+
+      if (current) {
+        if (
+          data.message
+          && !current.messages.some((message) => message.id === data.message.id)
+        ) {
+          current.messages.push(normalizeMessage(data.message));
+        }
+
+        if (
+          data.reply
+          && typeof data.reply === "object"
+          && !current.messages.some((message) => message.id === data.reply.id)
+        ) {
+          current.messages.push(normalizeMessage(data.reply));
+        }
+
+        if (current.title === "New chat") {
+          current.title = content.length > 42
+            ? `${content.slice(0, 42).trim()}…`
+            : content;
+        }
+
+        current.updatedAt = Date.now();
+      }
+
+      if (input) input.value = "";
+
+      render();
+
+      await loadConversations();
+      await loadConversation(conversationId);
+
+      if (!data.reply) {
+        notify("Your message was saved, but no AI reply was returned.");
+      }
+
+    } catch (error) {
+      notify(error.message || "Could not send your message.");
+    } finally {
+      if (typing) typing.hidden = true;
+
+      sending = false;
+      resize();
+    }
   }
-}
 
   function handleTenderLoaded(event) {
     const detail = event.detail || {};
@@ -695,6 +947,7 @@ send.disabled = sending || !input.value.trim() || !canSend;
   async function initialize() {
     loading = true;
     resize();
+    initializeVoiceInput();
 
     try {
       await loadConversations();

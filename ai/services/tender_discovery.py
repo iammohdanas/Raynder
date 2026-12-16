@@ -1,249 +1,114 @@
-from pathlib import Path
-from openai import OpenAI
+"""
+AI tender discovery: ONE research track -> candidate tenders.
 
-from Raynder.settings import (
-    AZURE_OPENAI_API_KEY,
-    AZURE_OPENAI_ENDPOINT,
-    AZURE_OPENAI_DEPLOYMENT_NAME,
-    BASE_DIR,
-)
+Changes vs. the old version:
+- Today's date goes into the prompt (the old prompt never said what day it was).
+- Short system prompt + short per-track brief, instead of 1,000+ lines with ~50
+  merged keywords per call.
+- Starting URLs for the official listing pages per track.
+- Retries with backoff; an incomplete (token-truncated) response is an error,
+  not a silent half result.
+- Optional reasoning effort / max_output_tokens from settings.
+
+The output is CANDIDATES only. TenderVerifier decides what is live and which
+links are real.
+"""
+
+import logging
+import time
+from datetime import date
+from pathlib import Path
+
+from django.conf import settings
+from openai import OpenAI
 
 from ai.schemas.tender_discovery import TenderDiscoveryResult
 
+logger = logging.getLogger(__name__)
+
 
 class TenderDiscoveryService:
-    """
-    AI-powered tender discovery service.
 
-    Responsibilities:
-    - Build the research prompt
-    - Perform live web research using Azure OpenAI
-    - Extract structured tender information
-    - Preserve source-specific information in raw_data
-
-    This service does NOT perform final business validation,
-    relevance scoring, or database persistence.
-    """
+    MAX_RETRIES = 3
 
     def __init__(self):
         self.client = OpenAI(
-            api_key=AZURE_OPENAI_API_KEY,
-            base_url=(
-                AZURE_OPENAI_ENDPOINT.rstrip("/")
-                + "/openai/v1/"
-            ),
+            api_key=settings.AZURE_OPENAI_API_KEY,
+            base_url=settings.AZURE_OPENAI_ENDPOINT.rstrip("/") + "/openai/v1/",
+            timeout=getattr(settings, "AZURE_OPENAI_TIMEOUT", 900),
+            max_retries=2,
         )
+        self.model = settings.AZURE_OPENAI_DEPLOYMENT_NAME
+        self.reasoning_effort = getattr(settings, "AZURE_OPENAI_REASONING_EFFORT", None)  # "medium"/"high" for reasoning models
+        self.max_output_tokens = getattr(settings, "AZURE_OPENAI_MAX_OUTPUT_TOKENS", 32000)
+        self.prompt_path = Path(settings.BASE_DIR) / "ai" / "prompts" / "tender_discovery.txt"
 
-        self.model = AZURE_OPENAI_DEPLOYMENT_NAME
+    # ------------------------------------------------------------------
 
-        self.prompt_path = (
-            Path(BASE_DIR)
-            / "ai"
-            / "prompts"
-            / "tender_discovery.txt"
-        )
-
-    def _load_prompt(self) -> str:
-        """
-        Load the main tender discovery prompt.
-        """
-
+    def _system_prompt(self, today: date) -> str:
         if not self.prompt_path.exists():
-            raise FileNotFoundError(
-                f"Tender discovery prompt not found: "
-                f"{self.prompt_path}"
-            )
+            raise FileNotFoundError(f"Tender discovery prompt not found: {self.prompt_path}")
+        return self.prompt_path.read_text(encoding="utf-8").replace("{{TODAY}}", today.isoformat())
 
-        return self.prompt_path.read_text(
-            encoding="utf-8"
+    @staticmethod
+    def _track_brief(track: dict, today: date, location: str) -> str:
+        lines = [
+            f"RESEARCH TRACK: {track['name']}",
+            f"Today: {today.isoformat()}  |  Geography: {location}",
+            "",
+            "Issuers / portals to cover:",
+            ", ".join(track["organizations"]),
+            "",
+            "Search terms for this track:",
+            ", ".join(track["keywords"]),
+        ]
+        if track.get("seed_urls"):
+            lines += ["", "Start from these official pages:"]
+            lines += [f"- {u}" for u in track["seed_urls"]]
+        if track.get("notes"):
+            lines += ["", track["notes"]]
+        lines += [
+            "",
+            f"Return only tenders open for bidding on or after {today.isoformat()} "
+            "(or with an unverified deadline, closing_date=null). "
+            "Cover every issuer listed above before you finish.",
+        ]
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------
+
+    def discover(self, track: dict, today: date, location: str = "India") -> TenderDiscoveryResult:
+        kwargs = dict(
+            model=self.model,
+            instructions=self._system_prompt(today),
+            input=self._track_brief(track, today, location),
+            tools=[{"type": "web_search"}],
+            text_format=TenderDiscoveryResult,
+            max_output_tokens=self.max_output_tokens,
         )
+        if self.reasoning_effort:
+            kwargs["reasoning"] = {"effort": self.reasoning_effort}
 
+        last_exc = None
+        for attempt in range(1, self.MAX_RETRIES + 1):
+            try:
+                response = self.client.responses.parse(**kwargs)
 
-    def _build_input(self, keywords=None, location="India", research_scope=None):
-        """
-        Build the runtime research request.
-        """
-        prompt = self._load_prompt()
+                if getattr(response, "status", None) == "incomplete":
+                    reason = getattr(getattr(response, "incomplete_details", None), "reason", "unknown")
+                    raise RuntimeError(f"response incomplete ({reason}) - raise max_output_tokens")
 
-        keyword_text = (
-            ", ".join(keywords)
-            if keywords
-            else (
-                "solar, "
-                "wind, "
-                "renewable energy, "
-                "BESS, "
-                "power transmission, "
-                "substation"
-            )
-        )
+                result = response.output_parsed
+                if result is None:
+                    raise RuntimeError("model returned no structured result")
+                return result
 
-        scope_text = (
-            research_scope
-            or "Search broadly across relevant Indian renewable-energy sources."
-        )
+            except Exception as exc:  # noqa: BLE001 - retry on anything, re-raise at the end
+                last_exc = exc
+                wait = 20 * attempt
+                logger.warning("[discovery] %s attempt %s failed: %s (retry in %ss)",
+                               track["name"], attempt, exc, wait)
+                if attempt < self.MAX_RETRIES:
+                    time.sleep(wait)
 
-        runtime_instructions = """
-                ============================================================
-                RUNTIME INSTRUCTIONS
-                ============================================================
-
-                Perform live web research using multiple targeted search queries
-                and relevant official sources.
-
-                Follow the research scope above.
-
-                Focus on the specified organizations and domain.
-
-                Do not fall back to unrelated organizations merely because
-                they have more searchable results.
-
-                Discover relevant candidate tenders.
-
-                Do not discard candidates merely because information is missing.
-
-                Extract only information that can be established from sources.
-
-                Use null when information cannot be established.
-
-                Do not fabricate identifiers, values, dates, URLs or other information.
-
-                Preserve additional source-specific information in raw_data.
-
-                Prefer authoritative sources whenever available.
-
-                ============================================================
-                CURRENT MILESTONE: ORIGINAL TENDER DOCUMENT DISCOVERY
-                ============================================================
-
-                For every discovered tender, investigate the original document
-                package published with the initial tender issuance.
-
-                PRIORITIZE:
-
-                1. NIT / Tender Notice / IFB.
-                2. RFP / RFS / RFQ / Main Tender Document.
-                3. Technical Specifications and Scope of Work.
-                4. BOQ / Price Schedule / Financial Formats.
-                5. Eligibility and Qualification Documents.
-                6. Original Annexures, Drawings and Technical Formats.
-                7. Draft PPA / PSA and original contractual documents.
-                8. ZIP, RAR and other original downloadable archives.
-
-                DOCUMENT DISCOVERY REQUIREMENTS:
-
-                - Inspect the official tender's attachment listing.
-                - Follow available official attachment links.
-                - Identify original downloadable attachments associated
-                with the exact tender.
-                - Return a separate TenderDocumentLink for each document.
-                - Use actual downloadable document URLs, not generic
-                tender listing pages or HTML announcement pages.
-                - Preserve the official attachment page as source_page_url.
-                - Preserve URL query parameters.
-                - Never invent or reconstruct download URLs.
-                - Never claim to have inspected inaccessible files.
-                - Exclude unrelated documents from common listing pages.
-                - Remove duplicate document URLs.
-
-                OUT OF SCOPE FOR THIS MILESTONE:
-
-                Do not include the following in raw_data.tender_documents:
-
-                - Corrigenda.
-                - Amendments.
-                - Revised RFPs or revised tender documents.
-                - Deadline extensions.
-                - Pre-bid queries and responses.
-                - Post-issuance clarifications.
-                - Award notices and result announcements.
-
-                These belong to a separate future procurement lifecycle
-                monitoring capability.
-
-                Do not treat a tender as incomplete because a post-issuance
-                document is not included.
-
-                If an original document cannot be verified, exclude it
-                rather than guessing.
-
-                Accuracy of tender-to-document association takes priority
-                over document count.
-
-                Return the structured result using the supplied schema.
-    """
-
-        return f"""
-    {prompt}
-
-    ============================================================
-    RUNTIME RESEARCH PARAMETERS
-    ============================================================
-
-    Target organization:
-
-    Rays Power Infra
-
-    Research scope:
-
-    {scope_text}
-
-    Geographic scope:
-
-    {location}
-
-    Search keywords / areas:
-
-    {keyword_text}
-
-    {runtime_instructions}
-    """
-
-    def discover(self, keywords=None, location="India", research_scope=None) -> TenderDiscoveryResult:
-        """
-        Discover tender opportunities using:
-
-        Azure OpenAI
-        +
-        Responses API
-        +
-        Web Search
-        +
-        Structured Pydantic output
-
-        The result is returned without applying business
-        relevance or eligibility filters.
-        """
-
-        try:
-            input_text = self._build_input(
-                keywords=keywords,
-                location=location,
-                research_scope=research_scope,
-            )
-            response = self.client.responses.parse(
-                model=self.model,
-                input=input_text,
-                tools=[
-                    {
-                        "type": "web_search",
-                    }
-                ],
-                text_format=TenderDiscoveryResult,
-            )
-
-            result = response.output_parsed
-            if result is None:
-                raise ValueError(
-                    "Azure OpenAI returned no structured "
-                    "tender discovery result."
-                )
-
-            
-
-            return result
-
-        except Exception as exc:
-            raise RuntimeError(
-                f"Tender discovery failed: {str(exc)}"
-            ) from exc
+        raise RuntimeError(f"Tender discovery failed for {track['name']}: {last_exc}") from last_exc

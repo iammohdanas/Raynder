@@ -10,7 +10,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from django.db.models.aggregates import Sum
 from ai.services.tender_discovery import TenderDiscoveryService
-from ai.services.tender_research import KEYWORDS
+# from ai.services.tender_research import KEYWORDS
 from api_gateway.models import MyTender, Tender, TenderDecision, TenderDocument
 from api_gateway.serializers import TenderDocumentSerializer, TenderSerializer
 from api_gateway.services.all_tenders_sync import AllTenderSyncService

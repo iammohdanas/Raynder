@@ -1,871 +1,241 @@
+"""
+Runs all research tracks, de-duplicates, then verifies every candidate in code.
 
+Flow:  discover (LLM, per track)  ->  dedupe  ->  verify (HTTP + dates)  ->  kept / dropped
+
+Changes vs. the old version:
+- Tracks are smaller and have official starting URLs; the old global KEYWORDS
+  list (33 KV, 66 KV, ...) is no longer added to every call.
+- "private_energy" was removed: private developers don't publish open tenders,
+  so that track mostly produced news items, not biddable tenders.
+- "procurement_lifecycle_monitoring" (results/awards) is NOT in the daily live run.
+  It searched for closed tenders by design - one source of the "expired tenders".
+- Failed tracks are reported in the result instead of only printed.
+"""
+
+import logging
+import re
 import time
-from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from datetime import date
+from typing import Optional
+
+from django.conf import settings
 
 from ai.services.tender_discovery import TenderDiscoveryService
-from ai.schemas.tender_discovery import TenderDocumentLink
+from ai.services.tender_verifier import TenderVerifier, VerificationReport, today_ist
 
-# ============================================================
-# GLOBAL KEYWORDS
-# ============================================================
+logger = logging.getLogger(__name__)
 
-KEYWORDS = [
-    "solar",
-    "wind",
-    "BESS",
-    "Green Hydrogen",
-    "33 KV",
-    "66 KV",
-    "132 KV",
-    "110 KV",
-    "765 KV",
-    "800 KV",
-    "220 KV",
-    "400 KV",
-    "765/400 KV",
-    "Substations",
-    "Transmission Lines",
-    "VRFB",
-]
-
-
-# ============================================================
-# RESEARCH TRACKS
-# ============================================================
 
 RESEARCH_TRACKS = [
-
-    # --------------------------------------------------------
-    # 1. EXISTING: CENTRAL RENEWABLE
-    # --------------------------------------------------------
-
     {
-        "name": "central_renewable",
-        "organizations": [
-            "SECI", "MNRE", "IREDA", "NTPC",
-            "NTPC Renewable Energy", "NTPC Green Energy",
-            "NHPC", "SJVN", "NLC India", "THDC India",
-            "NVVN", "DVC", "Coal India"
-        ],
-        "keywords": [
-            "solar tender",
-            "wind tender",
-            "hybrid renewable",
-            "FDRE",
-            "RTC",
-            "BESS",
-            "renewable energy procurement",
-            "IPP",
-            "BOO",
-            "BOOT",
-            "pumped storage"
-        ]
+        "name": "seci",
+        "organizations": ["SECI (Solar Energy Corporation of India)"],
+        "keywords": ["RfS solar", "FDRE", "RTC", "wind-solar hybrid", "BESS", "VGF BESS",
+                     "assured peak", "floating solar", "EPC"],
+        "seed_urls": ["https://www.seci.co.in/tenders", "https://www.seci.co.in/latest-news"],
     },
-
-    # --------------------------------------------------------
-    # 2. EXISTING: TRANSMISSION GRID
-    # --------------------------------------------------------
-
     {
-        "name": "transmission_grid",
-        "organizations": [
-            "POWERGRID", "PGCIL", "CTUIL", "CEA",
-            "REC PDCL", "PFCCL",
-            "state transmission utilities"
-        ],
-        "keywords": [
-            "ISTS TBCB",
-            "InSTS TBCB",
-            "transmission scheme",
-            "transmission tender",
-            "substation",
-            "power evacuation",
-            "transmission line",
-            "BPC appointment",
-            "NCT approval",
-            "transmission SPV",
-            "levelised transmission charge"
-        ]
+        "name": "central_psus",
+        "organizations": ["NTPC", "NTPC Green Energy (NGEL)", "NTPC REL", "NVVN", "NHPC",
+                          "SJVN", "SJVN Green Energy", "NLC India", "THDC India", "DVC", "Coal India"],
+        "keywords": ["RfS", "solar tender", "BESS tender", "FDRE", "pumped storage",
+                     "renewable energy procurement", "solar EPC"],
+        "seed_urls": ["https://ntpc.co.in", "https://www.nhpcindia.com", "https://sjvn.nic.in",
+                      "https://www.nlcindia.in", "https://eprocure.gov.in/cppp/"],
     },
-
-    # --------------------------------------------------------
-    # 3. EXISTING: STATE RENEWABLE
-    # --------------------------------------------------------
-
     {
-        "name": "state_renewable",
-        "organizations": [
-            "UPNEDA", "RRECL", "MEDA", "KREDL",
-            "GUVNL", "RVUNL", "MSEDCL",
-            "TANGEDCO", "KSEB",
-            "MAHAGENCO", "MPUVNL", "BREDA",
-            "PEDA", "GRIDCO", "WBSEDCL",
-            "TGREDCO", "HPGCL", "CSPDCL"
-        ],
-        "keywords": [
-            "state solar tender",
-            "wind power procurement",
-            "solar developer",
-            "hybrid power",
-            "BESS procurement",
-            "renewable energy tender",
-            "feeder solarisation",
-            "IPP tender",
-            "FDRE"
-        ]
+        "name": "state_renewable_west_north",
+        "organizations": ["GUVNL", "MSEDCL", "MSAPL", "MAHAGENCO", "RVUNL", "RUVNL", "RRECL",
+                          "UPPCL", "UPNEDA", "MPPMCL", "MPUVNL", "RUMSL", "PSPCL", "PEDA",
+                          "HPPC", "HPGCL"],
+        "keywords": ["RfS solar", "wind solar hybrid", "BESS", "FDRE", "renewable power procurement"],
+        "seed_urls": ["https://www.guvnl.com", "https://www.mahadiscom.in"],
     },
-
-    # --------------------------------------------------------
-    # 4. EXISTING: PRIVATE ENERGY
-    # --------------------------------------------------------
-
     {
-        "name": "private_energy",
-        "organizations": [
-            "Adani Green Energy",
-            "ReNew",
-            "JSW Energy",
-            "Tata Power",
-            "Greenko",
-            "Avaada",
-            "ACME",
-            "AM Green"
-        ],
-        "keywords": [
-            "renewable energy procurement",
-            "solar project",
-            "wind project",
-            "hybrid project",
-            "BESS project",
-            "power purchase agreement",
-            "project development",
-            "renewable energy partnership"
-        ]
+        "name": "state_renewable_south_east",
+        "organizations": ["TGREDCO", "TGGENCO", "APPCC", "KPCL", "KREDL", "TNGECL", "TNPDCL",
+                          "KSEB", "BSPGCL", "BREDA", "CSPDCL", "GRIDCO", "OHPC", "WBSEDCL"],
+        "keywords": ["RfS solar", "BESS", "pumped storage", "renewable energy tender", "FDRE"],
+        "seed_urls": ["https://tgredco.telangana.gov.in"],
     },
-
-    # --------------------------------------------------------
-    # 5. EXISTING: STATE E-PROCUREMENT PORTALS
-    # --------------------------------------------------------
-
-    {
-        "name": "state_eprocurement_portals",
-        "organizations": [
-            "etenders.hry.nic.in",
-            "eproc.punjab.gov.in",
-            "etender.up.nic.in",
-            "eproc.rajasthan.gov.in",
-            "mahatenders.gov.in",
-            "eproc.karnataka.gov.in",
-            "tntenders.gov.in",
-            "etenders.kerala.gov.in",
-            "apeprocurement.gov.in",
-            "tenders.telangana.gov.in",
-            "mptenders.gov.in",
-            "cgtenders.gov.in",
-            "wbtenders.gov.in",
-            "tendersodisha.gov.in",
-            "assamtenders.gov.in",
-            "eproc.bihar.gov.in",
-            "jharkhandtenders.gov.in",
-            "uketenders.gov.in",
-            "hptenders.gov.in",
-            "jktenders.gov.in",
-            "govtprocurement.delhi.gov.in",
-            "nprocure.com"
-        ],
-        "keywords": [
-            "solar tender",
-            "wind tender",
-            "BESS tender",
-            "floating solar",
-            "PM KUSUM",
-            "feeder solarisation",
-            "transmission TBCB",
-            "renewable energy",
-            "solar EPC"
-        ]
-    },
-
-    # --------------------------------------------------------
-    # 6. EXISTING: INDUSTRIAL RENEWABLE
-    # --------------------------------------------------------
-
-    {
-        "name": "industrial_renewable",
-        "organizations": [
-            "GAIL", "IOCL", "BPCL", "HPCL",
-            "ONGC", "Coal India", "NMDC"
-        ],
-        "keywords": [
-            "captive solar",
-            "renewable power procurement",
-            "solar project",
-            "wind project",
-            "green energy",
-            "BESS",
-            "hybrid renewable",
-            "green hydrogen"
-        ]
-    },
-
-    # ========================================================
-    # NEW SPECIALIZED TRACKS
-    # ========================================================
-
-    # --------------------------------------------------------
-    # 7. FLOATING SOLAR
-    # --------------------------------------------------------
-
-    {
-        "name": "floating_solar",
-        "organizations": [
-            "SECI", "NHPC", "NTPC", "SJVN",
-            "DVC", "Coal India", "GRIDCO",
-            "OHPC", "GMIDC", "RUMSL",
-            "KSEB", "Maharashtra renewable energy agencies"
-        ],
-        "keywords": [
-            "floating solar tender",
-            "floating PV",
-            "reservoir floating solar",
-            "floating solar BOO",
-            "floating solar IPP",
-            "floating solar developer",
-            "floating solar EOI",
-            "floating solar BESS",
-            "PM Surya Sarovar"
-        ]
-    },
-
-    # --------------------------------------------------------
-    # 8. PM-KUSUM AND FEEDER SOLARISATION
-    # --------------------------------------------------------
-
-    {
-        "name": "pm_kusum_feeder_solarisation",
-        "organizations": [
-            "MNRE", "UPNEDA", "RRECL",
-            "MSEDCL", "MSAPL", "MEDA",
-            "KREDL", "BESCOM", "HESCOM",
-            "GESCOM", "MESCOM", "CESC Karnataka",
-            "BREDA", "MPUVNL", "GUVNL",
-            "PSPCL", "PEDA", "TNGECL",
-            "Haryana Power Utilities"
-        ],
-        "keywords": [
-            "PM KUSUM Component A",
-            "PM KUSUM Component B",
-            "PM KUSUM Component C",
-            "PM KUSUM 2.0",
-            "feeder level solarisation",
-            "agricultural feeder solarisation",
-            "CM-SKY Karnataka",
-            "MSKVY 2.0",
-            "Bihar feeder solarisation",
-            "decentralized solar power plants",
-            "solar developer selection"
-        ]
-    },
-
-    # --------------------------------------------------------
-    # 9. STANDALONE BESS AND STORAGE
-    # --------------------------------------------------------
-
     {
         "name": "standalone_bess_storage",
-        "organizations": [
-            "SECI", "NTPC", "NHPC", "SJVN",
-            "POWERGRID", "PGCIL", "GUVNL",
-            "MSEDCL", "RUMSL", "IREDA",
-            "state DISCOMs", "state generation companies"
-        ],
-        "keywords": [
-            "standalone BESS tender",
-            "battery energy storage system",
-            "BESS VGF",
-            "BESS BOO",
-            "BESS developer",
-            "BESS procurement",
-            "grid scale battery storage",
-            "BESS 100 MWh",
-            "BESS 500 MWh",
-            "BESS 1000 MWh",
-            "pumped storage",
-            "storage service procurement"
-        ]
+        "organizations": ["SECI", "NTPC", "NHPC", "SJVN", "POWERGRID", "GUVNL", "MSEDCL",
+                          "RUMSL", "state DISCOMs", "state gencos"],
+        "keywords": ["standalone BESS RfS", "BESS VGF", "battery energy storage tender",
+                     "BESS BOO", "pumped storage service procurement", "BESS EPC MWh"],
     },
-
-    # --------------------------------------------------------
-    # 10. ISTS TBCB
-    # --------------------------------------------------------
-
+    {
+        "name": "floating_solar",
+        "organizations": ["SECI", "NHPC", "NTPC", "SJVN", "DVC", "Coal India", "GRIDCO", "OHPC",
+                          "GMIDC", "RUMSL", "KSEB", "Maharashtra agencies"],
+        "keywords": ["floating solar tender", "floating solar RfS", "floating PV EPC",
+                     "floating solar BESS", "PM Surya Sarovar"],
+        "notes": "Do not include ground-mounted solar in this track.",
+    },
+    {
+        "name": "pm_kusum_feeder_solarisation",
+        "organizations": ["MSEDCL / MSKVY 2.0", "BESCOM", "HESCOM", "GESCOM", "MESCOM",
+                          "CESC Karnataka", "KREDL", "RRECL", "UPNEDA", "MPUVNL", "BREDA",
+                          "PEDA", "HAREDA", "TNGECL", "GUVNL"],
+        "keywords": ["PM KUSUM Component A tender", "PM KUSUM Component C feeder level solarisation",
+                     "MSKVY 2.0 tender", "CM-SKY Karnataka", "Bihar feeder level solarisation",
+                     "decentralised solar developer RfS"],
+        "notes": "Pump vendor empanelment (Component B) only briefly; prioritise developer tenders.",
+    },
     {
         "name": "ists_tbcb",
-        "organizations": [
-            "CTUIL", "Ministry of Power",
-            "NCT", "POWERGRID",
-            "PFCCL", "RECPDCL"
-        ],
-        "keywords": [
-            "ISTS TBCB",
-            "inter state transmission scheme",
-            "ISTS transmission project",
-            "NCT meeting approval",
-            "BPC appointment",
-            "PFCCL transmission",
-            "RECPDCL transmission",
-            "ISTS RFP",
-            "ISTS RFQ",
-            "transmission SPV transfer",
-            "ISTS e-reverse auction",
-            "ISTS tariff"
-        ]
+        "organizations": ["CTUIL", "PFCCL (PFC Consulting)", "RECPDCL", "Ministry of Power / NCT"],
+        "keywords": ["ISTS TBCB RfP", "transmission RfQ", "bid process coordinator",
+                     "transmission bid deadline extension"],
+        "seed_urls": ["https://ctuil.in/bidding-calendar", "https://www.pfcclindia.com",
+                      "https://recpdcl.in/tenders"],
+        "notes": "Developer (TBCB) bids only. Exclude EPC/supply packages under awarded projects.",
     },
-
-    # --------------------------------------------------------
-    # 11. INSTS TBCB
-    # --------------------------------------------------------
-
     {
         "name": "insts_tbcb",
-        "organizations": [
-            "RVPN", "MSETCL", "MPPTCL",
-            "UPPTCL", "GETCO", "KPTCL",
-            "APTRANSCO", "TGTRANSCO",
-            "TANTRANSCO", "OPTCL",
-            "BSPTCL", "HVPNL", "PSTCL",
-            "JKPTCL", "PFCCL", "RECPDCL",
-            "SBI Capital Markets"
-        ],
-        "keywords": [
-            "InSTS TBCB",
-            "intra state transmission",
-            "state transmission scheme",
-            "transmission competitive bidding",
-            "transmission BPC",
-            "transmission RFP",
-            "transmission RFQ",
-            "transmission SPV",
-            "transmission tariff",
-            "transmission e-reverse auction"
-        ]
+        "organizations": ["RVPN", "MSETCL", "MPPTCL", "UPPTCL", "GETCO", "KPTCL", "APTRANSCO",
+                          "TGTRANSCO", "TANTRANSCO", "OPTCL", "BSPTCL", "HVPNL", "PSTCL",
+                          "JKPTCL", "PFCCL", "RECPDCL", "SBI Capital Markets"],
+        "keywords": ["intra-state transmission TBCB RfP", "InSTS TBCB RfQ", "state transmission scheme bid"],
+        "seed_urls": ["https://www.pfcclindia.com", "https://recpdcl.in/tenders"],
     },
-
-    # --------------------------------------------------------
-    # 12. UPCOMING PROCUREMENT SIGNALS
-    # --------------------------------------------------------
-
-    {
-        "name": "upcoming_procurement_signals",
-        "organizations": [
-            "MNRE", "CEA", "CTUIL",
-            "BERC", "TGERC", "MERC",
-            "SECI", "NTPC", "NHPC",
-            "SJVN", "State Electricity Regulatory Commissions",
-            "State renewable energy agencies"
-        ],
-        "keywords": [
-            "upcoming solar procurement",
-            "upcoming renewable tender",
-            "renewable procurement approval",
-            "electricity regulator procurement approval",
-            "solar EOI",
-            "renewable EOI",
-            "DPR tender solar",
-            "ESIA renewable project",
-            "pre NIT solar",
-            "future BESS procurement",
-            "renewable capacity target",
-            "government cabinet approval renewable",
-            "transmission planning approval",
-            "PPP pipeline renewable"
-        ]
-    },
-
-    # --------------------------------------------------------
-    # 13. EPC AND BOS OPPORTUNITIES
-    # --------------------------------------------------------
-
     {
         "name": "renewable_epc_bos",
-        "organizations": [
-            "SECI", "NTPC", "NHPC", "SJVN",
-            "NLC India", "Coal India",
-            "State renewable energy agencies",
-            "State generation companies",
-            "Government departments"
-        ],
-        "keywords": [
-            "solar EPC 50 MW",
-            "solar EPC tender",
-            "solar BOS tender",
-            "floating solar EPC 20 MW",
-            "BESS EPC 100 MWh",
-            "battery storage EPC",
-            "renewable energy infrastructure EPC"
-        ]
-    },
-
-    # --------------------------------------------------------
-    # 14. TENDER RESULTS, EXTENSIONS AND CANCELLATIONS
-    # --------------------------------------------------------
-
-    {
-        "name": "procurement_lifecycle_monitoring",
-        "organizations": [
-            "SECI", "NTPC", "NHPC", "SJVN",
-            "POWERGRID", "PFCCL", "RECPDCL",
-            "GUVNL", "MSEDCL", "UPNEDA",
-            "RRECL", "KREDL", "state transmission utilities"
-        ],
-        "keywords": [
-            "renewable tender result",
-            "solar tender L1 bidder",
-            "wind tender awarded",
-            "BESS tender result",
-            "FDRE tender result",
-            "tender bid extension",
-            "corrigendum revised deadline",
-            "tender cancellation",
-            "tender annulment",
-            "e-reverse auction result",
-            "levelised transmission charge",
-            "transmission SPV transfer",
-            "renewable project awarded tariff"
-        ]
+        "organizations": ["SECI", "NTPC", "NHPC", "SJVN", "NLC India", "Coal India",
+                          "state gencos", "PSUs (GAIL, IOCL, BPCL, HPCL, ONGC, NMDC)"],
+        "keywords": ["solar EPC tender MW", "BESS EPC MWh", "floating solar EPC", "captive solar EPC"],
+        "notes": "Only solar EPC >= 50 MW, BESS EPC >= 100 MWh, floating solar EPC >= 20 MW.",
     },
 ]
 
+# Kept for a separate (weekly / lifecycle) job - not part of the daily live run.
+LIFECYCLE_TRACK = {
+    "name": "procurement_lifecycle_monitoring",
+    "organizations": ["SECI", "NTPC", "NHPC", "SJVN", "PFCCL", "RECPDCL", "GUVNL", "MSEDCL"],
+    "keywords": ["tender result L1", "e-reverse auction result", "tender cancelled", "SPV transfer"],
+}
 
-# ============================================================
-# TENDER RESEARCH SERVICE
-# ============================================================
+
+@dataclass
+class VerifiedTender:
+    tender: object              # DiscoveredTender
+    report: VerificationReport
+
 
 class TenderResearchService:
 
-    MAX_WORKERS = 6
+    MAX_WORKERS = getattr(settings, "TENDER_AI_MAX_WORKERS", 4)
+    VERIFY_WORKERS = 8
 
-    def __init__(self):
-        self.discovery = TenderDiscoveryService()
+    def __init__(self, today: Optional[date] = None):
+        self.today = today or today_ist()
 
-    # --------------------------------------------------------
-    # MAIN RESEARCH
-    # --------------------------------------------------------
+    # ------------------------------------------------------------------
 
-    def research(self, location="India"):
-
-        all_tenders = []
-
-        print("\n========== RAYNDER RESEARCH STARTED ==========")
-        print(f"Total research tracks: {len(RESEARCH_TRACKS)}")
-
-        with ThreadPoolExecutor(
-            max_workers=self.MAX_WORKERS
-        ) as executor:
-
-            futures = {
-                executor.submit(
-                    self._research_track,
-                    track,
-                    location
-                ): track["name"]
-
-                for track in RESEARCH_TRACKS
-            }
-
-            for future in as_completed(futures):
-
-                track_name = futures[future]
-
-                try:
-                    result = future.result()
-
-                    all_tenders.extend(result.tenders)
-
-                except Exception as exc:
-                    print(
-                        f"[AI TRACK FAILED] "
-                        f"{track_name}: {exc}"
-                    )
-
-        print(f"\nRAW TOTAL: {len(all_tenders)}")
-
-        unique = self._deduplicate(all_tenders)
-
-        print(
-            f"UNIQUE AFTER DEDUPLICATION: {len(unique)}"
-        )
-
-        print("========== RAYNDER RESEARCH COMPLETED ==========\n")
-
-        return unique
-
-    # --------------------------------------------------------
-    # INDIVIDUAL RESEARCH TRACK
-    # --------------------------------------------------------
-
-    def _research_track(self, track, location):
-
-        start = time.perf_counter()
-
-        track_name = track["name"]
-
-        organizations = track["organizations"]
-
-        keywords = track.get("keywords", KEYWORDS)
-
-        print(f"\n[START] {track_name}")
-
-        # One discovery instance per worker.
+    def research(self, location: str = "India") -> dict:
+        t0 = time.perf_counter()
+        candidates, failed_tracks = [], []
         discovery = TenderDiscoveryService()
 
-        scope = (
-            f"RESEARCH TRACK: {track_name}\n\n"
+        with ThreadPoolExecutor(max_workers=self.MAX_WORKERS) as ex:
+            futures = {ex.submit(discovery.discover, tr, self.today, location): tr["name"]
+                       for tr in RESEARCH_TRACKS}
+            for fut in as_completed(futures):
+                name = futures[fut]
+                try:
+                    res = fut.result()
+                    logger.info("[track] %s -> %s candidates", name, len(res.tenders))
+                    candidates.extend(res.tenders)
+                except Exception as exc:  # noqa: BLE001
+                    logger.error("[track FAILED] %s: %s", name, exc)
+                    failed_tracks.append({"track": name, "error": str(exc)[:500]})
 
-            f"Research specifically these organizations, "
-            f"portals and authorities:\n"
-            f"{', '.join(organizations)}\n\n"
+        unique = self._deduplicate(candidates)
 
-            f"Specialized research keywords:\n"
-            f"{', '.join(keywords)}\n\n"
-
-            f"General Raynder keywords:\n"
-            f"{', '.join(KEYWORDS)}\n\n"
-
-            "Conduct multiple targeted web searches. "
-
-            "Prioritize the specific research track rather "
-            "than falling back to unrelated opportunities. "
-
-            "Follow the complete tender discovery instructions. "
-
-            "Search official sources and relevant industry "
-            "publications. "
-
-            "Extract all verifiable tender information, "
-            "official document links and procurement lifecycle "
-            "developments. "
-
-            "Preserve additional information inside raw_data. "
-
-            "Do not fabricate missing information."
+        verifier = TenderVerifier(
+            today=self.today,
+            require_confirmation=getattr(settings, "TENDER_AI_REQUIRE_CONFIRMATION", True),
+            require_deadline_proof=getattr(settings, "TENDER_AI_REQUIRE_DEADLINE_PROOF", True),
         )
+        verified = []
+        with ThreadPoolExecutor(max_workers=self.VERIFY_WORKERS) as ex:
+            futures = {ex.submit(verifier.verify, t): t for t in unique}
+            for fut in as_completed(futures):
+                t = futures[fut]
+                try:
+                    verified.append(VerifiedTender(t, fut.result()))
+                except Exception as exc:  # noqa: BLE001
+                    r = VerificationReport(status="verify_error", reasons=[str(exc)[:300]])
+                    verified.append(VerifiedTender(t, r))
 
-        result = discovery.discover(
-            keywords=list(dict.fromkeys(
-                keywords + organizations + KEYWORDS
-            )),
-            location=location,
-            research_scope=scope
-        )
+        kept = [v for v in verified if v.report.is_live]
+        dropped = [v for v in verified if not v.report.is_live]
 
-        elapsed = time.perf_counter() - start
+        by_status = {}
+        for v in verified:
+            by_status[v.report.status] = by_status.get(v.report.status, 0) + 1
 
-        print(
-            f"[END] {track_name} -> "
-            f"{len(result.tenders)} tenders | "
-            f"{elapsed:.2f}s"
-        )
+        logger.info("[research] raw=%s unique=%s kept=%s statuses=%s failed_tracks=%s time=%.0fs",
+                    len(candidates), len(unique), len(kept), by_status,
+                    [f["track"] for f in failed_tracks], time.perf_counter() - t0)
 
-        return result
+        return {
+            "kept": kept,
+            "dropped": dropped,
+            "raw_count": len(candidates),
+            "unique_count": len(unique),
+            "status_counts": by_status,
+            "failed_tracks": failed_tracks,
+        }
 
-    # ========================================================
-    # DEDUPLICATION
-    # ========================================================
+    # ------------------------------------------------------------------ dedupe
+
+    @staticmethod
+    def _norm(v) -> str:
+        return " ".join(re.sub(r"[^a-z0-9]+", " ", str(v or "").lower()).split())
+
+    def _id_keys(self, t) -> set:
+        return {self._norm(v) for v in (t.source_tender_id, t.tender_ref_no) if v and self._norm(v)}
+
+    def _tc_key(self, t) -> Optional[str]:
+        if t.title and t.company_name:
+            return self._norm(t.company_name) + "|" + self._norm(t.title)
+        return None
 
     def _deduplicate(self, tenders):
-
-        unique = []
-
-        seen = {}
-
-        for tender in tenders:
-
-            key = self._get_exact_key(tender)
-
-            # Exact identifier match
-            if key and key in seen:
-
-                self._merge(seen[key], tender)
-
-                continue
-
-            # Secondary matching
-            match = self._find_similar(
-                tender,
-                unique
-            )
-
-            if match:
-
-                self._merge(match, tender)
-
-                if key:
-                    seen[key] = match
-
-                continue
-
-            unique.append(tender)
-
-            if key:
-                seen[key] = tender
-
+        by_id, by_tc, unique = {}, {}, []
+        for t in tenders:
+            ids, tc = self._id_keys(t), self._tc_key(t)
+            match = next((by_id[k] for k in ids if k in by_id), None)
+            if match is None and tc and tc in by_tc:
+                cand = by_tc[tc]
+                cand_ids = self._id_keys(cand)
+                # same title + issuer, but different published IDs = different packages
+                if not (ids and cand_ids and ids.isdisjoint(cand_ids)):
+                    match = cand
+            if match is None:
+                unique.append(t)
+                match = t
+            else:
+                self._merge(match, t)
+            for k in self._id_keys(match) | ids:
+                by_id.setdefault(k, match)
+            if tc:
+                by_tc.setdefault(tc, match)
         return unique
 
-    # --------------------------------------------------------
-    # EXACT IDENTIFIER
-    # --------------------------------------------------------
-
-    def _get_exact_key(self, tender):
-
-        for field in [
-            "source_tender_id",
-            "tenderprocid",
-            "tcno",
-            "tender_ref_no"
-        ]:
-
-            value = getattr(tender, field, None)
-
-            if value:
-
-                return (
-                    f"{field}:"
-                    f"{self._normalize(value)}"
-                )
-
-        return None
-
-    # --------------------------------------------------------
-    # NORMALIZATION
-    # --------------------------------------------------------
-
-    def _normalize(self, value):
-
-        if not value:
-            return ""
-
-        return " ".join(
-            str(value).lower().strip().split()
-        )
-
-    def _normalize_url(self, url):
-
-        if not url:
-            return None
-
-        try:
-
-            parsed = urlparse(
-                str(url).strip()
-            )
-
-            if parsed.scheme not in ("http", "https"):
-                return None
-
-            if not parsed.netloc:
-                return None
-
-            return (
-                parsed.netloc.lower()
-                + parsed.path.rstrip("/").lower()
-            )
-
-        except Exception:
-            return None
-
-    # --------------------------------------------------------
-    # SIMILAR TENDER MATCHING
-    # --------------------------------------------------------
-
-        
-    def _find_similar(self, tender, tenders):
-
-        identifier_fields = [
-            "source_tender_id",
-            "tenderprocid",
-            "tcno",
-            "tender_ref_no",
-        ]
-
-        title = self._normalize(tender.title)
-        company = self._normalize(tender.company_name)
-
-        for existing in tenders:
-
-            # Never merge records when the same identifier field
-            # contains different non-empty values.
-            conflicting_identifier = any(
-                self._normalize(getattr(tender, field, None))
-                and self._normalize(getattr(existing, field, None))
-                and self._normalize(getattr(tender, field, None))
-                    != self._normalize(getattr(existing, field, None))
-                for field in identifier_fields
-            )
-
-            if conflicting_identifier:
+    @staticmethod
+    def _merge(target, source):
+        for name in type(target).model_fields:
+            if name in ("tender_documents", "evidence"):
                 continue
-
-            existing_title = self._normalize(existing.title)
-            existing_company = self._normalize(existing.company_name)
-
-            # Match only by exact title + organization.
-            # A shared listing/source URL is not sufficient.
-            if (
-                title
-                and company
-                and title == existing_title
-                and company == existing_company
-            ):
-                return existing
-
-        return None
-
-
-    # --------------------------------------------------------
-    # URL MATCHING
-    # --------------------------------------------------------
-
-    def _same_url(self, a, b):
-
-        urls_a = {
-            self._normalize_url(a.official_tender_url),
-            self._normalize_url(a.tender_document_url),
-            self._normalize_url(a.description_url),
-            self._normalize_url(a.original_source),
-        }
-
-        urls_b = {
-            self._normalize_url(b.official_tender_url),
-            self._normalize_url(b.tender_document_url),
-            self._normalize_url(b.description_url),
-            self._normalize_url(b.original_source),
-        }
-
-        return bool(
-            (urls_a & urls_b) - {None}
-        )
-
-    # ========================================================
-    # MERGING
-    # ========================================================
-
-    def _merge(self, target, source):
-
-        # Preserve existing normalized fields.
-        # Fill only missing values.
-
-        for field in type(target).model_fields:
-
-            if field in ("raw_data", "evidence"):
-                continue
-
-            old = getattr(target, field, None)
-
-            new = getattr(source, field, None)
-
-            if old is None and new is not None:
-
-                setattr(target, field, new)
-
-        self._merge_raw_data(
-            target,
-            source
-        )
-
-        self._merge_evidence(
-            target,
-            source
-        )
-
-    # --------------------------------------------------------
-    # RAW DATA MERGING
-    # --------------------------------------------------------
-
-    def _merge_raw_data(self, target, source):
-
-        target_raw = target.raw_data
-
-        source_raw = source.raw_data
-
-        for field in type(target_raw).model_fields:
-
-            old = getattr(target_raw, field, None)
-
-            new = getattr(source_raw, field, None)
-
-            # Merge list fields without losing existing entries.
-            if isinstance(old, list) and isinstance(new, list):
-
-                self._merge_list(old, new)
-
-                continue
-
-            # Fill missing scalar fields only.
-            if old is None and new is not None:
-
-                setattr(target_raw, field, new)
-
-    # --------------------------------------------------------
-    # GENERIC LIST MERGING
-    # --------------------------------------------------------
-
-    def _merge_list(self, target_list, source_list):
-
-        existing = {
-            self._item_key(item)
-            for item in target_list
-        }
-
-        for item in source_list:
-
-            key = self._item_key(item)
-
-            if key not in existing:
-
-                target_list.append(item)
-
-                existing.add(key)
-
-    def _item_key(self, item):
-
-        if hasattr(item, "model_dump"):
-
-            return str(
-                item.model_dump(
-                    mode="json"
-                )
-            )
-
-        return str(item)
-
-    # --------------------------------------------------------
-    # EVIDENCE MERGING
-    # --------------------------------------------------------
-
-    def _merge_evidence(self, target, source):
-
-        existing = {
-            (
-                evidence.field,
-                evidence.value,
-                evidence.source_url
-            )
-
-            for evidence in target.evidence
-        }
-
-        for evidence in source.evidence:
-
-            key = (
-                evidence.field,
-                evidence.value,
-                evidence.source_url
-            )
-
-            if key not in existing:
-
-                target.evidence.append(evidence)
-
-                existing.add(key)
+            if getattr(target, name) in (None, "UNKNOWN") and getattr(source, name) not in (None, "UNKNOWN"):
+                setattr(target, name, getattr(source, name))
+        urls = {d.document_url for d in target.tender_documents}
+        target.tender_documents += [d for d in source.tender_documents if d.document_url not in urls]
+        ev = {(e.field, e.value, e.source_url) for e in target.evidence}
+        target.evidence += [e for e in source.evidence if (e.field, e.value, e.source_url) not in ev]
