@@ -36,4 +36,5 @@ urlpatterns = [
     path("execution/my-tasks/", views.get_my_execution_tasks, name="get_my_execution_tasks"),
     path('execution/tasks/', views.get_execution_tasks, name='get_execution_tasks'),
     path("tenders/<int:tender_id>/documents/import-discovered/",views.import_discovered_document,name="import_discovered_document",),
+    path("tenders/<int:tender_id>/user-decision/",views.update_tender_user_decision,name="update_tender_user_decision"),
 ]

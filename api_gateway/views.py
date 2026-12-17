@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from django.db.models.aggregates import Sum
 from ai.services.tender_discovery import TenderDiscoveryService
 # from ai.services.tender_research import KEYWORDS
-from api_gateway.models import MyTender, Tender, TenderDecision, TenderDocument
+from api_gateway.models import MyTender, Tender, TenderDecision, TenderDocument, TenderUserDecision
 from api_gateway.serializers import TenderDocumentSerializer, TenderSerializer
 from api_gateway.services.all_tenders_sync import AllTenderSyncService
 from api_gateway.utils.filter_keywords import get_search_keywords
@@ -59,7 +59,7 @@ from api_gateway.services.execution_workflow.execution_service import ( set_task
 from django.contrib.auth import get_user_model
 from authenticator.permissions import (get_employee_profile, is_system_admin,is_approved_employee, get_approved_employee_profiles, can_assign_to_employee,)
 from authenticator.permissions import ( get_reporting_tree_profiles, is_system_admin, is_approved_employee, can_assign_to_employee,)
-from django.db.models import OuterRef, Subquery
+from django.db.models import Q, OuterRef, Subquery, Sum, Exists
 from ai.models import TenderPQAnalysis
 import ipaddress
 import mimetypes
@@ -74,6 +74,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from datetime import timedelta
+
 
 @api_view(["POST"])
 def sync_tenders(request):
@@ -170,6 +171,7 @@ def get_tenders(request):
         records_total = queryset.count()
         queryset = apply_category_filter(queryset, request)
         queryset = apply_deadline_filter( queryset, request)
+        queryset = apply_user_decision_filters(queryset, request, tender_id_field="pk")
         # Only tenders which exist in TenderPriority
         recommended_tender_queryset = TenderPriority.objects.select_related("tender")
         recommended_tenders = recommended_tender_queryset.count()
@@ -200,6 +202,7 @@ def get_tenders(request):
         # Fetch PQ recommendations for current page only
         tender_ids = [tender.id for tender in page.object_list]
         pq_recommendations = get_pq_recommendations(tender_ids)
+        user_decisions = get_user_tender_decisions(request.user,tender_ids)
 
         data = []
         for tender, serialized in zip(page.object_list, serializer.data):
@@ -207,7 +210,7 @@ def get_tenders(request):
                 val for val in [tender.city, tender.state] if val
             ]
             pq_data = pq_recommendations.get(tender.id, {})
-
+            decision_data = user_decisions.get(tender.id, {})
             data.append({
                 "id": tender.id,
                 "tender_id": tender.tender_id,
@@ -227,6 +230,8 @@ def get_tenders(request):
                 "view_url": f"/tenders/{tender.id}/",
                 "tender": serialized,
                 "category": (tender.raw_data or {}).get("tender_category", ""),
+                "interest_status": decision_data.get("interest_status"),
+                "bid_status": decision_data.get("bid_status"),
             })
         return Response(
             {
@@ -403,6 +408,7 @@ def get_priority_tenders(request):
         records_total = queryset.count()
         queryset = apply_category_filter( queryset, request, field="tender__raw_data")
         queryset = apply_deadline_filter(queryset,request,field="tender__closing_date")
+        queryset = apply_user_decision_filters(queryset, request, tender_id_field="tender_id")
 
         # Search
         # Search
@@ -435,12 +441,14 @@ def get_priority_tenders(request):
 
         tender_ids = [priority.tender_id for priority in page.object_list]
         pq_recommendations = get_pq_recommendations(tender_ids)
+        user_decisions = get_user_tender_decisions(request.user, tender_ids)
 
         data = []
         for priority in page.object_list:
             tender = priority.tender
             location_parts = [v for v in [tender.city, tender.state] if v]
             pq_data = pq_recommendations.get(tender.id, {})
+            decision_data = user_decisions.get(tender.id, {})
 
             data.append({
                 "id": tender.id,
@@ -461,6 +469,8 @@ def get_priority_tenders(request):
                 "pq_verdict": pq_data.get("pq_verdict"),
                 "pq_confidence": pq_data.get("pq_confidence"),
                 "category": (tender.raw_data or {}).get("tender_category", ""),
+                "interest_status": decision_data.get("interest_status"),
+                "bid_status": decision_data.get("bid_status"),
             })
         # Statistics
 
@@ -1244,6 +1254,7 @@ def get_my_tenders(request):
             records_total = queryset.count()
             queryset = apply_category_filter( queryset, request, field="tender__raw_data")
             queryset = apply_deadline_filter( queryset, request, field="tender__closing_date")
+            queryset = apply_user_decision_filters(queryset,request,tender_id_field="tender_id")
 
             if search_value:
                 search_filter = (
@@ -1269,6 +1280,7 @@ def get_my_tenders(request):
             page = paginator.get_page(page_number)
             tender_ids = [decision_record.tender_id for decision_record in page.object_list]
             pq_recommendations = get_pq_recommendations(tender_ids)
+            user_decisions = get_user_tender_decisions(request.user, tender_ids)
 
             data = []
 
@@ -1280,6 +1292,7 @@ def get_my_tenders(request):
                     value for value in [tender.city, tender.state] if value
                 ]
                 pq_data = pq_recommendations.get(tender.id, {})
+                decision_data = user_decisions.get(tender.id, {})
                 data.append({
                     "id": tender.id,
                     "my_tender_id": None,
@@ -1319,6 +1332,8 @@ def get_my_tenders(request):
                     "pq_verdict": pq_data.get("pq_verdict"),
                     "pq_confidence": pq_data.get("pq_confidence"),
                     "category": (tender.raw_data or {}).get("tender_category", ""),
+                    "interest_status": decision_data.get("interest_status"),
+                    "bid_status": decision_data.get("bid_status"),
                 })
 
             return Response({
@@ -1332,6 +1347,7 @@ def get_my_tenders(request):
         queryset = MyTender.objects.select_related("tender", "tender__priority")
         records_total = queryset.count()
         queryset = apply_category_filter( queryset, request, field="tender__raw_data")
+        queryset = apply_user_decision_filters(queryset,request,tender_id_field="tender_id")
 
         # Search across original tender details and lifecycle status
         if search_value:
@@ -1361,6 +1377,7 @@ def get_my_tenders(request):
         
         tender_ids = [my_tender.tender_id for my_tender in page.object_list]
         pq_recommendations = get_pq_recommendations(tender_ids)
+        user_decisions = get_user_tender_decisions(request.user, tender_ids)
 
         data = []
         for my_tender in page.object_list:
@@ -1369,6 +1386,7 @@ def get_my_tenders(request):
             priority = getattr(tender, "priority", None)
             location_parts = [value for value in [tender.city, tender.state] if value]
             pq_data = pq_recommendations.get(tender.id, {})
+            decision_data = user_decisions.get(tender.id, {})
 
             data.append({
                 "id": tender.id,
@@ -1393,6 +1411,8 @@ def get_my_tenders(request):
                 "pq_verdict": pq_data.get("pq_verdict"),
                 "pq_confidence": pq_data.get("pq_confidence"),
                 "category": (tender.raw_data or {}).get("tender_category", ""),
+                "interest_status": decision_data.get("interest_status"),
+                "bid_status": decision_data.get("bid_status"),
             })
 
         # Statistics across all My Tenders, not just the current page
@@ -1439,6 +1459,157 @@ def get_my_tenders(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+
+@api_view(["POST"])
+def update_tender_user_decision(request, tender_id):
+    try:
+        tender = get_object_or_404(Tender, id=tender_id)
+
+        if not request.user.is_authenticated:
+            return Response(
+                {"success": False, "error": "Authentication required."},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        interest_status = request.data.get("interest_status")
+        bid_status = request.data.get("bid_status")
+
+        valid_interest = [
+            TenderUserDecision.InterestStatus.INTERESTED,
+            TenderUserDecision.InterestStatus.NOT_INTERESTED,
+        ]
+
+        valid_bid = [
+            TenderUserDecision.BidStatus.BID,
+            TenderUserDecision.BidStatus.NO_BID,
+        ]
+
+        if interest_status is None and bid_status is None:
+            return Response(
+                {"success": False, "error": "No decision provided."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if interest_status is not None and interest_status not in valid_interest:
+            return Response(
+                {"success": False, "error": "Invalid interest status."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if bid_status is not None and bid_status not in valid_bid:
+            return Response(
+                {"success": False, "error": "Invalid bid status."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        decision, created = TenderUserDecision.objects.get_or_create(
+            user=request.user,
+            tender=tender
+        )
+
+        if interest_status is not None:
+            decision.interest_status = interest_status
+
+        if bid_status is not None:
+            decision.bid_status = bid_status
+
+        decision.save()
+
+        return Response({
+            "success": True,
+            "message": "Tender decision updated successfully.",
+            "data": {
+                "tender_id": tender.tender_id,
+                "interest_status": decision.interest_status,
+                "bid_status": decision.bid_status,
+            }
+        }, status=status.HTTP_200_OK)
+
+    except Exception as e:
+        logger.exception("Failed to update tender user decision.")
+        return Response(
+            {"success": False, "error": str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+def get_user_tender_decisions(user, tender_ids):
+    if not user.is_authenticated or not tender_ids:
+        return {}
+
+    decisions = TenderUserDecision.objects.filter(
+        user=user,
+        tender_id__in=tender_ids
+    ).values(
+        "tender_id",
+        "interest_status",
+        "bid_status"
+    )
+
+    return {
+        item["tender_id"]: {
+            "interest_status": item["interest_status"],
+            "bid_status": item["bid_status"],
+        }
+        for item in decisions
+    }
+
+def apply_user_decision_filters(queryset, request, tender_id_field="pk"):
+
+    interest_status = request.GET.get("interest_status", "").upper()
+    bid_status = request.GET.get("bid_status", "").upper()
+
+    if not interest_status and not bid_status:
+        return queryset
+
+    if not request.user.is_authenticated:
+        return queryset.none()
+
+    if interest_status in ["INTERESTED", "NOT_INTERESTED"]:
+        interest_exists = TenderUserDecision.objects.filter(
+            user=request.user,
+            tender_id=OuterRef(tender_id_field),
+            interest_status=interest_status
+        )
+
+        queryset = queryset.annotate(
+            _interest_filter_match=Exists(interest_exists)
+        ).filter(_interest_filter_match=True)
+
+    elif interest_status == "NOT_DECIDED":
+        interest_exists = TenderUserDecision.objects.filter(
+            user=request.user,
+            tender_id=OuterRef(tender_id_field),
+            interest_status__isnull=False
+        )
+
+        queryset = queryset.annotate(
+            _interest_filter_match=Exists(interest_exists)
+        ).filter(_interest_filter_match=False)
+
+    if bid_status in ["BID", "NO_BID"]:
+        bid_exists = TenderUserDecision.objects.filter(
+            user=request.user,
+            tender_id=OuterRef(tender_id_field),
+            bid_status=bid_status
+        )
+
+        queryset = queryset.annotate(
+            _bid_filter_match=Exists(bid_exists)
+        ).filter(_bid_filter_match=True)
+
+    elif bid_status == "NOT_DECIDED":
+        bid_exists = TenderUserDecision.objects.filter(
+            user=request.user,
+            tender_id=OuterRef(tender_id_field),
+            bid_status__isnull=False
+        )
+
+        queryset = queryset.annotate(
+            _bid_filter_match=Exists(bid_exists)
+        ).filter(_bid_filter_match=False)
+
+    return queryset
 
 def execution_api_error(exc):
     if isinstance(exc, Http404):

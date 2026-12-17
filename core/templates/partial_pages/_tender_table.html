@@ -2,9 +2,9 @@
     <div class="premium-filter-bar d-flex flex-wrap align-items-center gap-3">
 
         <!-- Submission Deadline Filter -->
-        <div class="premium-filter-group" style="min-width: 230px;">
+        <div class="premium-filter-group" style="min-width: 245px;">
             <label for="deadlineFilter" class="premium-filter-label">
-                Submission Status
+                <i class="fa-regular fa-calendar-check me-1 text-primary"></i>Submission Status
             </label>
 
             <select id="deadlineFilter" class="form-select premium-select">
@@ -17,9 +17,9 @@
         </div>
 
         <!-- Tender Category Filter -->
-        <div class="premium-filter-group" style="min-width: 240px;">
+        <div class="premium-filter-group" style="min-width: 230px;">
             <label for="tenderCategoryFilter" class="premium-filter-label">
-                Tender Category
+                <i class="fa-solid fa-layer-group me-1 text-primary"></i>Tender Category
             </label>
             <select id="tenderCategoryFilter" class="form-select premium-select">
                 <option value="">ALL</option>
@@ -30,8 +30,35 @@
             </select>
         </div>
 
+        <!-- Interest Filter -->
+        <div class="premium-filter-group" style="min-width: 200px;">
+            <label for="interestFilter" class="premium-filter-label">
+                Interest
+            </label>
+            <select id="interestFilter" class="form-select premium-select">
+                <option value="">ALL</option>
+                <option value="INTERESTED">Interested</option>
+                <option value="NOT_INTERESTED">Not Interested</option>
+                <option value="NOT_DECIDED">Not Decided</option>
+            </select>
+        </div>
+
+        <!-- Bid Decision Filter -->
+        <div class="premium-filter-group" style="min-width: 200px;">
+            <label for="bidFilter" class="premium-filter-label">
+                Bid Decision
+            </label>
+            <select id="bidFilter" class="form-select premium-select">
+                <option value="">ALL</option>
+                <option value="BID">Bid</option>
+                <option value="NO_BID">No Bid</option>
+                <option value="NOT_DECIDED">Not Decided</option>
+            </select>
+        </div>
+
     </div>
 </div>
+
 <!-- Table Card -->
 <div class="premium-card p-3 p-md-4">
     <div class="table-responsive">
@@ -43,6 +70,8 @@
                     <th>Authority & Location</th>
                     <th>Capacity</th>
                     <th>Category</th>
+                    <th>Interest</th>
+                    <th>Bid Decision</th>
                     {% if table_type == "my_tenders" %}
                     <th>Tender Value</th>
                     <th>Closing Date</th>
@@ -53,7 +82,6 @@
                     <th>PQ Score</th>
                     <th>PQ Recommendation</th>
                     {% endif %}
-
                     <th class="text-end">Actions</th>
                 </tr>
             </thead>
@@ -63,12 +91,10 @@
     </div>
 </div>
 
-
 <!-- DataTables Dependencies -->
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-
 
 <script>
     $(document).ready(function () {
@@ -85,6 +111,8 @@
                     // Category filter for all three tables
                     d.category = $('#tenderCategoryFilter').val() || '';
                     d.deadline = $('#deadlineFilter').val() || 'live';
+                    d.interest_status = $('#interestFilter').val() || '';
+                    d.bid_status = $('#bidFilter').val() || '';
                     {% if table_type == "my_tenders" %}
                     // Preserve existing My Tenders decision filter
                     d.decision = $('#myTenderDecisionFilter').val() || '';
@@ -101,23 +129,21 @@
                         $('#stat-upcoming-deadlines').text(json.stats.upcoming_deadlines || 0);
                         $('#stat-capacity').text((json.stats.total_capacity_mw || 0) + ' MW');
                         {% else %}
-                $('#stat-total-tenders').text(json.stats.total_tenders || 0);
+                        $('#stat-total-tenders').text(json.stats.total_tenders || 0);
                 $('#stat-recommended').text(json.stats.recommended_count || 0);
                 $('#stat-capacity').text((json.stats.total_capacity_mw || 0) + ' MW');
                 $('#stat-last-sync').text(json.stats.last_sync || 'Just now');
-                {% endif %}
-            }
-            return json.data;
-        },
+                        {% endif %}
+                    }
+                    return json.data;
+                },
     error: function (xhr) {
         console.error('Tender API error:', xhr.responseText);
     }
             },
 
     responsive: true,
-
         pageLength: 10,
-
             lengthMenu: [
                 [10, 25, 50, 100],
                 [10, 25, 50, 100]
@@ -129,30 +155,16 @@
         '<"d-flex flex-column flex-md-row justify-content-between align-items-center pt-3 gap-3"i p>',
 
         language: {
-
         search: "",
-
             searchPlaceholder: "Search Tender ID, keywords, locations...",
-
-                lengthMenu:
-        "Show _MENU_ entries",
-
-            info:
-        "Showing _START_ to _END_ of _TOTAL_ tenders",
-
-            processing:
-        "Loading tenders...",
-
-            paginate: {
-
-            next:
-            '<i class="fa-solid fa-chevron-right fs-7"></i>',
-
-                previous:
-            '<i class="fa-solid fa-chevron-left fs-7"></i>'
+                lengthMenu: "Show _MENU_ entries",
+                    info: "Showing _START_ to _END_ of _TOTAL_ tenders",
+                        processing: "Loading tenders...",
+                            paginate: {
+            next: '<i class="fa-solid fa-chevron-right fs-7"></i>',
+                previous: '<i class="fa-solid fa-chevron-left fs-7"></i>'
         }
     },
-
 
     columns: [
 
@@ -161,10 +173,10 @@
             data: '{% if table_type == "my_tenders" %}id{% else %}id{% endif %}',
             render: function (data) {
                 return `
-                <span class="badge-code">
-                    ${data || 'NA'}
-                </span>
-            `;
+                            <span class="badge-code">
+                                ${data || 'NA'}
+                            </span>
+                        `;
             }
         },
 
@@ -182,19 +194,19 @@
                 const dueDate = row.closing_date || row.due_date || 'N/A';
 
                 return `
-                <div class="d-flex flex-column">
-                    <a href="${row.view_url || '#'}"
-                       class="fw-semibold text-dark text-decoration-none mb-1"
-                       title="${fullTitle}">
-                        ${displayTitle}
-                    </a>
+                            <div class="d-flex flex-column">
+                                <a href="${row.view_url || '#'}"
+                                   class="fw-semibold text-decoration-none mb-1 tender-title-link"
+                                   title="${fullTitle}">
+                                    ${displayTitle}
+                                </a>
 
-                    <span class="text-muted small">
-                        <i class="fa-regular fa-clock me-1"></i>
-                        Due: ${dueDate}
-                    </span>
-                </div>
-            `;
+                                <span class="text-muted small d-inline-flex align-items-center">
+                                    <i class="fa-regular fa-clock me-1 opacity-75"></i>
+                                    Due: <span class="ms-1 fw-medium text-secondary">${dueDate}</span>
+                                </span>
+                            </div>
+                        `;
             }
         },
 
@@ -203,14 +215,14 @@
             data: 'authority',
             render: function (data, type, row) {
                 return `
-                <div class="fw-medium text-dark">
-                    ${data || 'Tender Authority'}
-                </div>
-                <div class="text-muted small">
-                    <i class="fa-solid fa-location-dot me-1"></i>
-                    ${row.location || 'Pan India'}
-                </div>
-            `;
+                            <div class="fw-medium text-dark">
+                                ${data || 'Tender Authority'}
+                            </div>
+                            <div class="text-muted small mt-1">
+                                <i class="fa-solid fa-location-dot me-1 text-secondary opacity-75"></i>
+                                ${row.location || 'Pan India'}
+                            </div>
+                        `;
             }
         },
 
@@ -223,19 +235,87 @@
                 }
 
                 return `
-                <span class="fw-bold text-dark">
-                    <i class="fa-solid fa-bolt text-warning me-1"></i>
-                    ${data} MW
-                </span>
-            `;
+                            <span class="fw-bold text-dark tabular-nums d-inline-flex align-items-center">
+                                <i class="fa-solid fa-bolt text-warning me-1"></i>
+                                ${data} MW
+                            </span>
+                        `;
             }
         },
+
         // Category
         {
             data: 'category',
             defaultContent: '',
             render: function (data) {
-                return data || '—';
+                if (!data) return `<span class="text-muted">—</span>`;
+                return `<span class="badge bg-light text-secondary border fw-semibold px-2 py-1 rounded-2">${data}</span>`;
+            }
+        },
+
+        // Interest Decision (Segmented Pill Toggle)
+        {
+            data: 'interest_status',
+            orderable: false,
+            searchable: false,
+            render: function (data, type, row) {
+                const isInterested = data === 'INTERESTED';
+                const isNotInterested = data === 'NOT_INTERESTED';
+
+                return `
+                            <div class="decision-segment" role="group" aria-label="Interest Decision">
+                                <button type="button"
+                                    class="decision-pill-btn is-interested ${isInterested ? 'active' : ''} tender-interest-btn"
+                                    data-tender-id="${row.id}"
+                                    data-status="INTERESTED"
+                                    title="Mark as Interested">
+                                    <i class="fa-solid fa-thumbs-up"></i>
+                                    <span>Interested</span>
+                                </button>
+
+                                <button type="button"
+                                    class="decision-pill-btn is-not-interested ${isNotInterested ? 'active' : ''} tender-interest-btn"
+                                    data-tender-id="${row.id}"
+                                    data-status="NOT_INTERESTED"
+                                    title="Mark as Not Interested">
+                                    <i class="fa-solid fa-thumbs-down"></i>
+                                    <span>No</span>
+                                </button>
+                            </div>
+                        `;
+            }
+        },
+
+        // Bid Decision (Segmented Pill Toggle)
+        {
+            data: 'bid_status',
+            orderable: false,
+            searchable: false,
+            render: function (data, type, row) {
+                const isBid = data === 'BID';
+                const isNoBid = data === 'NO_BID';
+
+                return `
+                            <div class="decision-segment" role="group" aria-label="Bid Decision">
+                                <button type="button"
+                                    class="decision-pill-btn is-bid ${isBid ? 'active' : ''} tender-bid-btn"
+                                    data-tender-id="${row.id}"
+                                    data-status="BID"
+                                    title="Proceed with Bid">
+                                    <i class="fa-solid fa-gavel"></i>
+                                    <span>Bid</span>
+                                </button>
+
+                                <button type="button"
+                                    class="decision-pill-btn is-no-bid ${isNoBid ? 'active' : ''} tender-bid-btn"
+                                    data-tender-id="${row.id}"
+                                    data-status="NO_BID"
+                                    title="Do Not Bid">
+                                    <i class="fa-solid fa-ban"></i>
+                                    <span>No Bid</span>
+                                </button>
+                            </div>
+                        `;
             }
         },
 
@@ -243,7 +323,7 @@
     // Tender Value
     {
         data: 'tender_value',
-            render: function (data, type, row) {
+            render: function (data) {
                 if (data === null || data === undefined || data === '') {
                     return `<span class="text-muted">—</span>`;
                 }
@@ -255,12 +335,12 @@
                 }
 
                 return `
-                                <span class="fw-semibold text-dark">
-                                    ₹${value.toLocaleString('en-IN', {
+                            <span class="fw-semibold text-dark tabular-nums">
+                                ₹${value.toLocaleString('en-IN', {
                     maximumFractionDigits: 2
                 })}
-                                </span>
-                            `;
+                            </span>
+                        `;
             }
     },
 
@@ -269,7 +349,7 @@
         data: 'closing_date',
             render: function (data) {
                 return data
-                    ? `<span class="text-dark">${data}</span>`
+                    ? `<span class="text-dark tabular-nums">${data}</span>`
                     : `<span class="text-muted">Not specified</span>`;
             }
     },
@@ -299,37 +379,40 @@
                     || 'bg-secondary-subtle text-secondary';
 
                 return `
-                                <span class="badge ${badgeClass} rounded-pill px-2 py-1">
-                                    ${data || status || 'Pending'}
-                                </span>
-                            `;
+                            <span class="badge ${badgeClass} rounded-pill px-2 py-1 fw-semibold">
+                                ${data || status || 'Pending'}
+                            </span>
+                        `;
             }
     },
 
-    // Actions
+    // Actions (My Tenders)
     {
         data: 'my_tender_id',
             orderable: false,
                 searchable: false,
                     render: function (data, type, row) {
                         return `
-                                <div class="d-flex align-items-center justify-content-end gap-2">
+                            <div class="d-flex align-items-center justify-content-end">
+                                <div class="action-dock">
                                     <a href="${row.view_url || '#'}"
-                                        class="btn btn-light btn-sm border rounded-2"
-                                        title="View Tender Details">
-                                        <i class="fa-solid fa-eye text-secondary"></i>
+                                       class="action-btn action-btn-view"
+                                       title="View Tender Details">
+                                        <i class="fa-solid fa-eye"></i>
                                     </a>
 
                                     ${row.workspace_url ? `
+                                        <div class="action-dock-divider"></div>
                                         <a href="${row.workspace_url}"
-                                            class="btn btn-primary btn-sm rounded-2"
-                                            title="Open Tender Execution Workspace">
+                                           class="action-btn action-btn-workspace"
+                                           title="Open Tender Execution Workspace">
                                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                                            <span class="ms-1">Workspace</span>
+                                            <span>Workspace</span>
                                         </a>
                                     ` : ''}
                                 </div>
-                            `;
+                            </div>
+                        `;
                     }
     }
 
@@ -361,17 +444,18 @@
                 else if (data >= 50) scoreClass = 'score-mid';
 
                 return `
-                                <span class="badge ${scoreClass} fw-bold px-2 py-1 rounded-pill">
-                                    <i class="fa-solid fa-brain me-1"></i>
-                                    ${data}% Fit
-                                </span>
-                            `;
+                            <span class="badge ${scoreClass} fw-bold px-2 py-1 rounded-pill tabular-nums">
+                                <i class="fa-solid fa-brain me-1"></i>
+                                ${data}% Fit
+                            </span>
+                        `;
             }
     },
+
     // PQ Score
     {
         data: 'pq_score',
-            render: function (data, type, row) {
+            render: function (data) {
                 if (data === null || data === undefined || data === '') {
                     return `<span class="text-muted">—</span>`;
                 }
@@ -383,23 +467,29 @@
                 }
 
                 let scoreClass = 'score-low';
+                let barColor = '#ef4444';
 
-                if (score >= 75) scoreClass = 'score-high';
-                else if (score >= 50) scoreClass = 'score-mid';
+                if (score >= 75) {
+                    scoreClass = 'score-high';
+                    barColor = '#10b981';
+                } else if (score >= 50) {
+                    scoreClass = 'score-mid';
+                    barColor = '#f59e0b';
+                }
 
                 return `
-            <div class="d-flex flex-column gap-1">
-                <span class="badge ${scoreClass} fw-bold px-2 py-1 rounded-pill">
-                    ${score}/100
-                </span>
-                <div class="progress" style="height: 5px; min-width: 65px;">
-                    <div class="progress-bar"
-                         role="progressbar"
-                         style="width: ${Math.min(100, Math.max(0, score))}%">
-                    </div>
-                </div>
-            </div>
-        `;
+                            <div class="d-flex flex-column gap-1">
+                                <span class="badge ${scoreClass} fw-bold px-2 py-1 rounded-pill tabular-nums">
+                                    ${score}/100
+                                </span>
+                                <div class="progress bg-light" style="height: 5px; min-width: 65px; border-radius: 99px;">
+                                    <div class="progress-bar"
+                                         role="progressbar"
+                                         style="width: ${Math.min(100, Math.max(0, score))}%; background-color: ${barColor}; border-radius: 99px;">
+                                    </div>
+                                </div>
+                            </div>
+                        `;
             }
     },
 
@@ -408,7 +498,7 @@
         data: 'pq_verdict',
             render: function (data, type, row) {
                 if (!data) {
-                    return `<span class="text-muted">Not Analysed</span>`;
+                    return `<span class="text-muted small">Not Analysed</span>`;
                 }
 
                 const verdicts = {
@@ -436,65 +526,94 @@
                 };
 
                 return `
-            <div class="d-flex flex-column gap-1">
-                <span class="badge ${verdict.class} rounded-pill px-2 py-1">
-                    ${verdict.label}
-                </span>
-                ${row.pq_confidence ? `
-                    <small class="text-muted">
-                        ${row.pq_confidence} confidence
-                    </small>
-                ` : ''}
-            </div>
-        `;
+                            <div class="d-flex flex-column gap-1">
+                                <span class="badge ${verdict.class} rounded-pill px-2 py-1 fw-semibold">
+                                    ${verdict.label}
+                                </span>
+                                ${row.pq_confidence ? `
+                                    <small class="text-muted" style="font-size: 0.72rem;">
+                                        ${row.pq_confidence} confidence
+                                    </small>
+                                ` : ''}
+                            </div>
+                        `;
             }
     },
-    // AI Verdict
 
-    // Actions
+    // Actions (Unified Go / No Go / Hold Dock)
     {
         data: 'id',
             orderable: false,
                 searchable: false,
                     render: function (data, type, row) {
+                        const currentDecision = row.decision || row.user_decision || '';
+
                         return `
-                                <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex align-items-center justify-content-end">
+                                <div class="action-dock" role="group" aria-label="Tender Actions">
                                     <a href="${row.view_url || '#'}"
-                                    class="btn btn-light btn-sm border rounded-2"
-                                    title="View Tender">
-                                        <i class="fa-solid fa-eye text-secondary"></i>
+                                       class="action-btn action-btn-view"
+                                       title="View Tender">
+                                        <i class="fa-solid fa-eye"></i>
                                     </a>
 
-                                    <button onclick="submitFeedback('${data}', 'GO')"
-                                            class="btn btn-outline-success btn-sm rounded-2"
+                                    <div class="action-dock-divider"></div>
+
+                                    <button type="button"
+                                            onclick="submitFeedback('${data}', 'GO')"
+                                            class="action-btn action-btn-go ${currentDecision === 'GO' ? 'active' : ''}"
                                             title="Go">
                                         <i class="fa-solid fa-check"></i>
+                                        <span>Go</span>
                                     </button>
 
-                                    <button onclick="submitFeedback('${data}', 'NO_GO')"
-                                            class="btn btn-outline-danger btn-sm rounded-2"
+                                    <button type="button"
+                                            onclick="submitFeedback('${data}', 'NO_GO')"
+                                            class="action-btn action-btn-nogo ${currentDecision === 'NO_GO' ? 'active' : ''}"
                                             title="No Go">
                                         <i class="fa-solid fa-xmark"></i>
+                                        <span>No Go</span>
                                     </button>
 
-                                    <button onclick="submitFeedback('${data}', 'HOLD')"
-                                            class="btn btn-outline-warning btn-sm rounded-2"
+                                    <button type="button"
+                                            onclick="submitFeedback('${data}', 'HOLD')"
+                                            class="action-btn action-btn-hold ${currentDecision === 'HOLD' ? 'active' : ''}"
                                             title="On Hold">
                                         <i class="fa-solid fa-clock"></i>
+                                        <span>Hold</span>
                                     </button>
                                 </div>
-                            `;
+                            </div>
+                        `;
                     }
     }
 
     {% endif %}
-],
-
+            ],
         });
-
 
     // Make table available globally
     window.tenderTable = table;
+
+    // Handle Interested / Not Interested buttons
+    $('#tenderTable').on('click', '.tender-interest-btn', function () {
+        const tenderId = $(this).data('tender-id');
+        const interestStatus = $(this).data('status');
+
+        updateTenderUserDecision(tenderId, {
+            interest_status: interestStatus
+        });
+    });
+
+    // Handle Bid / No Bid buttons
+    $('#tenderTable').on('click', '.tender-bid-btn', function () {
+        const tenderId = $(this).data('tender-id');
+        const bidStatus = $(this).data('status');
+
+        updateTenderUserDecision(tenderId, {
+            bid_status: bidStatus
+        });
+    });
 
     // Reload table when category changes
     $('#tenderCategoryFilter').on('change', function () {
@@ -505,11 +624,16 @@
         table.ajax.reload();
     });
 
+    $('#interestFilter, #bidFilter').on('change', function () {
+        table.ajax.reload();
+    });
+
     {% if table_type == "my_tenders" %}
     $('#myTenderDecisionFilter').on('change', function () {
         table.ajax.reload();
     });
     {% endif %}
+
     // Manual Celery Task Call
     $('#btnTriggerCrawl').click(function () {
 
@@ -520,125 +644,98 @@
                 '<i class="fa-solid fa-spinner fa-spin fs-7"></i> Syncing...'
             );
 
-
-        function getCookie(name) {
-
-            let cookieValue = null;
-
-            if (document.cookie && document.cookie !== '') {
-
-                const cookies = document.cookie.split(';');
-
-                for (let cookie of cookies) {
-
-                    cookie = cookie.trim();
-
-                    if (cookie.startsWith(name + '=')) {
-
-                        cookieValue = decodeURIComponent(
-                            cookie.substring(name.length + 1)
-                        );
-
-                        break;
-                    }
-                }
-            }
-
-            return cookieValue;
-        }
-
-
         const csrftoken = getCookie('csrftoken');
 
-
         fetch('/api/tendertiger/sync-tender/', {
-
             method: 'POST',
-
             headers: {
                 'X-CSRFToken': csrftoken,
                 'Content-Type': 'application/json',
                 'Accept': 'application/json'
             },
-
             credentials: 'same-origin'
-
         })
-
             .then(async response => {
-
                 const data = await response.json();
 
                 if (!response.ok) {
-
                     throw new Error(
-                        data.error ||
-                        'Unable to start tender sync.'
+                        data.error || 'Unable to start tender sync.'
                     );
                 }
 
                 return data;
             })
-
             .then(data => {
-
                 alert(
-                    data.message ||
-                    'Tender sync completed.'
+                    data.message || 'Tender sync completed.'
                 );
 
                 table.ajax.reload(null, false);
-
             })
-
             .catch(error => {
-
-                console.error(
-                    'Tender sync error:',
-                    error
-                );
+                console.error('Tender sync error:', error);
 
                 alert(
-                    error.message ||
-                    'Unable to start tender sync.'
+                    error.message || 'Unable to start tender sync.'
                 );
-
             })
-
             .finally(() => {
-
                 btn.prop('disabled', false)
                     .html(
                         '<i class="fa-solid fa-arrows-rotate fs-7"></i> Sync Tenders'
                     );
             });
-
     });
 
     });
 
+    function updateTenderUserDecision(tenderId, payload) {
+        $.ajax({
+            url: `/api/tenders/${tenderId}/user-decision/`,
+            type: 'POST',
+            headers: {
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            data: JSON.stringify(payload),
+            contentType: 'application/json',
+            success: function (response) {
+                if (response.success) {
+                    // Refresh current page without resetting pagination
+                    window.tenderTable.ajax.reload(null, false);
+                } else {
+                    alert(response.error || 'Unable to update decision.');
+                }
+            },
+            error: function (xhr) {
+                console.error('Tender decision update error:', xhr.responseText);
+
+                alert(
+                    xhr.responseJSON?.error ||
+                    'Unable to update tender decision.'
+                );
+            }
+        });
+    }
 
     function submitFeedback(tenderId, decision) {
-
         $.ajax({
-
             url: `/api/tenders/${tenderId}/decision/`,
             headers: {
                 "X-CSRFToken": getCookie("csrftoken")
             },
             type: 'POST',
-
             data: JSON.stringify({
                 decision: decision
             }),
-
             contentType: 'application/json',
-
             success: function () {
-
                 alert(
                     `Decision recorded as ${decision}.`
                 );
+                if (window.tenderTable) {
+                    window.tenderTable.ajax.reload(null, false);
+                }
             }
         });
     }

@@ -180,6 +180,57 @@ class TenderDecision(models.Model):
         return f"{self.tender.tender_id} - {self.decision}"
 
 
+class TenderUserDecision(models.Model):
+
+    class InterestStatus(models.TextChoices):
+        INTERESTED = "INTERESTED", "Interested"
+        NOT_INTERESTED = "NOT_INTERESTED", "Not Interested"
+
+    class BidStatus(models.TextChoices):
+        BID = "BID", "Bid"
+        NO_BID = "NO_BID", "No Bid"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tender_user_decisions"
+    )
+
+    tender = models.ForeignKey(
+        Tender,
+        on_delete=models.CASCADE,
+        related_name="user_decisions"
+    )
+
+    interest_status = models.CharField(
+        max_length=20,
+        choices=InterestStatus.choices,
+        null=True,
+        blank=True
+    )
+
+    bid_status = models.CharField(
+        max_length=20,
+        choices=BidStatus.choices,
+        null=True,
+        blank=True
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "tender"],
+                name="unique_user_tender_decision"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.tender.tender_id}"
+
+
 
 class ExecutionWorkflowTemplate(models.Model):
     name = models.CharField(max_length=200)

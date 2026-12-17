@@ -254,3 +254,380 @@
     border-color: #2563eb;
     box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
   }
+ /* ==========================================================================
+       PREMIUM TENDER INTELLIGENCE UI STYLES
+       ========================================================================== */
+    :root {
+        --ti-surface: #ffffff;
+        --ti-surface-subtle: #f8fafc;
+        --ti-border: #e2e8f0;
+        --ti-border-strong: #cbd5e1;
+        --ti-text-primary: #0f172a;
+        --ti-text-secondary: #475569;
+        --ti-text-muted: #94a3b8;
+        --ti-shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+        --ti-shadow-md: 0 4px 16px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -2px rgba(15, 23, 42, 0.03);
+    }
+
+    /* Filter Bar */
+    .premium-filter-bar {
+        background: var(--ti-surface);
+        border: 1px solid var(--ti-border);
+        border-radius: 14px;
+        padding: 0.75rem 1rem;
+        box-shadow: var(--ti-shadow-sm);
+    }
+
+    .premium-filter-label {
+        display: block;
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--ti-text-secondary);
+        margin-bottom: 0.3rem;
+    }
+
+    .premium-select {
+        font-size: 0.84rem;
+        font-weight: 500;
+        color: var(--ti-text-primary);
+        background-color: var(--ti-surface-subtle);
+        border: 1px solid var(--ti-border);
+        border-radius: 9px;
+        padding: 0.45rem 2rem 0.45rem 0.75rem;
+        transition: all 0.18s ease;
+    }
+
+    .premium-select:hover {
+        border-color: var(--ti-border-strong);
+        background-color: #ffffff;
+    }
+
+    .premium-select:focus {
+        background-color: #ffffff;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    }
+
+    /* Table Card & Typography */
+    .premium-card {
+        background: var(--ti-surface);
+        border: 1px solid var(--ti-border);
+        border-radius: 16px;
+        box-shadow: var(--ti-shadow-md);
+    }
+
+    #tenderTable thead th {
+        background-color: var(--ti-surface-subtle);
+        color: var(--ti-text-secondary);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        border-bottom: 1px solid var(--ti-border);
+        padding: 0.85rem 0.9rem;
+        white-space: nowrap;
+    }
+
+    #tenderTable tbody td {
+        padding: 0.95rem 0.9rem;
+        border-bottom: 1px solid #f1f5f9;
+        vertical-align: middle;
+        font-size: 0.875rem;
+        transition: background-color 0.15s ease;
+    }
+
+    #tenderTable tbody tr:hover td {
+        background-color: #f8fafc;
+    }
+
+    #tenderTable tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .badge-code {
+        display: inline-flex;
+        align-items: center;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #334155;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        padding: 0.25rem 0.55rem;
+        border-radius: 7px;
+        letter-spacing: 0.01em;
+    }
+
+    .tender-title-link {
+        color: var(--ti-text-primary);
+        transition: color 0.15s ease;
+        line-height: 1.38;
+    }
+
+    .tender-title-link:hover {
+        color: #2563eb;
+    }
+
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       SEGMENTED TOGGLE CONTROLS (Interest & Bid Decision)
+       ========================================================================== */
+    .decision-segment {
+        display: inline-flex;
+        align-items: center;
+        background-color: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 3px;
+        gap: 3px;
+    }
+
+    .decision-pill-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #64748b;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1;
+        padding: 0.42rem 0.65rem;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .decision-pill-btn:hover {
+        color: #0f172a;
+        background-color: rgba(255, 255, 255, 0.7);
+    }
+
+    .decision-pill-btn:active {
+        transform: scale(0.96);
+    }
+
+    /* Interested Active & Hover */
+    .decision-pill-btn.is-interested:hover {
+        color: #059669;
+        background-color: #ecfdf5;
+    }
+    .decision-pill-btn.is-interested.active {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.32);
+    }
+
+    /* Not Interested Active & Hover */
+    .decision-pill-btn.is-not-interested:hover {
+        color: #dc2626;
+        background-color: #fef2f2;
+    }
+    .decision-pill-btn.is-not-interested.active {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(239, 68, 68, 0.3);
+    }
+
+    /* Bid Active & Hover */
+    .decision-pill-btn.is-bid:hover {
+        color: #2563eb;
+        background-color: #eff6ff;
+    }
+    .decision-pill-btn.is-bid.active {
+        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32);
+    }
+
+    /* No Bid Active & Hover */
+    .decision-pill-btn.is-no-bid:hover {
+        color: #334155;
+        background-color: #e2e8f0;
+    }
+    .decision-pill-btn.is-no-bid.active {
+        background: linear-gradient(135deg, #475569 0%, #334155 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(51, 65, 85, 0.28);
+    }
+
+    /* ==========================================================================
+       UNIFIED ACTION DOCK (View + Go / No Go / Hold)
+       ========================================================================== */
+    .action-dock {
+        display: inline-flex;
+        align-items: center;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        padding: 3px;
+        gap: 3px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    .action-dock-divider {
+        width: 1px;
+        height: 18px;
+        background-color: #e2e8f0;
+        margin: 0 2px;
+    }
+
+    .action-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #64748b;
+        font-size: 0.75rem;
+        font-weight: 600;
+        height: 30px;
+        padding: 0 0.55rem;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.32rem;
+        text-decoration: none;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .action-btn:active {
+        transform: scale(0.95);
+    }
+
+    /* View Button */
+    .action-btn-view {
+        width: 30px;
+        padding: 0;
+        color: #475569;
+    }
+    .action-btn-view:hover {
+        background-color: #ffffff;
+        color: #0f172a;
+        border-color: #cbd5e1;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    /* GO Button */
+    .action-btn-go {
+        color: #059669;
+    }
+    .action-btn-go:hover,
+    .action-btn-go.active {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
+    }
+
+    /* NO GO Button */
+    .action-btn-nogo {
+        color: #dc2626;
+    }
+    .action-btn-nogo:hover,
+    .action-btn-nogo.active {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(239, 68, 68, 0.28);
+    }
+
+    /* HOLD Button */
+    .action-btn-hold {
+        color: #d97706;
+    }
+    .action-btn-hold:hover,
+    .action-btn-hold.active {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(245, 158, 11, 0.3);
+    }
+
+    /* Workspace CTA Button */
+    .action-btn-workspace {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        color: #ffffff;
+        padding: 0 0.75rem;
+        box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25);
+    }
+    .action-btn-workspace:hover {
+        color: #ffffff;
+        background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.32);
+    }
+
+    /* Score & Access Badges */
+    .badge-paid,
+    .badge-free {
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 0.28rem 0.6rem;
+        border-radius: 999px;
+        white-space: nowrap;
+    }
+    .badge-paid {
+        background-color: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fde68a;
+    }
+    .badge-free {
+        background-color: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+    }
+
+    .score-high {
+        background-color: #dcfce7;
+        color: #166534;
+        border: 1px solid #bbf7d0;
+    }
+    .score-mid {
+        background-color: #fef9c3;
+        color: #854d0e;
+        border: 1px solid #fef08a;
+    }
+    .score-low {
+        background-color: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fecaca;
+    }
+
+    /* DataTables Controls Polish */
+    .dt-controls-wrapper {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+    .dt-controls-wrapper .dataTables_filter input {
+        border: 1px solid var(--ti-border);
+        border-radius: 10px;
+        padding: 0.45rem 0.85rem;
+        font-size: 0.85rem;
+        min-width: 280px;
+        background-color: var(--ti-surface-subtle);
+        transition: all 0.18s ease;
+    }
+    .dt-controls-wrapper .dataTables_filter input:focus {
+        background-color: #ffffff;
+        border-color: #3b82f6;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    }
+    .dt-controls-wrapper .dataTables_length select {
+        border: 1px solid var(--ti-border);
+        border-radius: 8px;
+        padding: 0.35rem 1.75rem 0.35rem 0.65rem;
+        font-size: 0.84rem;
+        background-color: var(--ti-surface-subtle);
+    }
